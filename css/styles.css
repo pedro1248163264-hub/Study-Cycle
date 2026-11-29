@@ -1681,6 +1681,12 @@ html.dark .due-chip.is-lapsed { background-color: rgba(159, 18, 57, 0.25); borde
 .redo-more { margin-bottom: 0.75rem; border-top: 1px solid var(--border); padding-top: 0.75rem; }
 .redo-more summary { cursor: pointer; font-size: 0.875rem; font-weight: 500; color: var(--muted-foreground, #64748B); }
 .redo-more[open] summary { margin-bottom: 0.75rem; }
+.gab-lookup > .redo-label { display: flex; align-items: baseline; gap: 0.375rem; }
+.gab-lookup > .redo-label span { color: var(--muted-foreground, #64748B); font-weight: 400; }
+.gab-edit { margin-top: 0.5rem; }
+.gab-edit summary { cursor: pointer; font-size: 0.75rem; font-weight: 400; color: var(--muted-foreground, #64748B); opacity: 0.8; }
+.gab-edit summary:hover { color: inherit; opacity: 1; }
+.gab-edit[open] summary { margin-bottom: 0.75rem; }
 .redo-footer { margin-top: 1.5rem; display: flex; flex-direction: column; gap: 0.625rem; }
 .redo-summary { text-align: center; font-size: 0.875rem; color: var(--muted-foreground, #64748B); margin: 0; }
 .redo-summary:empty { display: none; }

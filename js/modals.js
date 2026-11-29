@@ -552,15 +552,15 @@
           <div data-role="due"></div>
         </div>
 
-        <details class="redo-more" data-role="gab">
-          <summary>Gabarito <span data-role="gab-count"></span></summary>
+        <div class="redo-more gab-lookup">
+          <div class="redo-label">Gabarito <span data-role="gab-count"></span></div>
           <label class="gab-find-label" for="f-gab-find">Ver a resposta de um exercício</label>
           <div class="list-score-add">
             <input id="f-gab-find" class="text-input" type="text" autocomplete="off" inputmode="text" enterkeyhint="search" placeholder="ex: 7, 23a ou 3, 8, 12b">
             <button type="button" class="btn-chip" data-role="gab-find">Ver</button>
           </div>
           <div class="gab-result" data-role="gab-result" aria-live="polite"></div>
-          <details class="redo-more" data-role="gab-edit">
+          <details class="gab-edit" data-role="gab-edit">
             <summary>Editar gabarito</summary>
             <div class="list-score-add">
               <input id="f-gab-add" class="text-input" type="text" autocomplete="off" placeholder="ex: 1: C; 3a: 12; 3b: Falso">
@@ -570,7 +570,7 @@
             <div class="gab-grid" data-role="gab-grid"></div>
             <p class="field-help">Salva na hora, junto da lista. Aparecem os exercícios da lista e os que já têm resposta. Para um que não está aqui (ex.: 3b), use o campo de cima. Respostas com <code>$...$</code> ou comandos LaTeX ganham prévia formatada embaixo do campo. Atenção: aqui as respostas ficam todas visíveis.</p>
           </details>
-        </details>
+        </div>
 
         <div class="redo-block field">
           <label for="f-wrong-num">Errou algum?</label>
@@ -802,14 +802,6 @@
         q('[data-role="gab-add"]').addEventListener('click', addGab);
         gabAdd.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addGab(); } });
         paintGab();
-        {
-          const g = q('[data-role="gab"]');
-          if (g && Object.keys(SC.visibleAnswers(cur())).length === 0) { // sem gabarito ainda: já abre para você preencher
-            g.open = true;
-            const ed = q('[data-role="gab-edit"]');
-            if (ed) ed.open = true;
-          }
-        }
 
         // Consulta: digita o exercício e só ele é revelado (nada de abrir o gabarito inteiro).
         const gabFind = q('#f-gab-find'), gabResult = q('[data-role="gab-result"]');

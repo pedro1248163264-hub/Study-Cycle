@@ -1,5 +1,16 @@
 # Changelog
 
+## [v32.3] — Consulta do gabarito visível ao abrir “Refazer lista”
+
+### Alterado
+- Em “Refazer lista”, o campo **Ver a resposta de um exercício** e o botão **Ver** agora aparecem já na primeira tela do modal, sem precisar expandir “Gabarito”.
+- **Editar gabarito** continua escondido, porém agora é um controle menor e discreto dentro do bloco do gabarito. Ele também não é mais aberto automaticamente quando a lista ainda não tem respostas.
+
+### Arquivos
+`js/modals.js`, `css/styles.css`, `CHANGELOG.md`.
+
+---
+
 ## [v32.2] — Revisão de lista: salvamento automático e exercício tranquilo em verde
 
 ### Alterado
