@@ -1,5 +1,18 @@
 # Changelog
 
+## [v32.4] — Avaliação da lista só pelos exercícios
+
+### Removido
+- Os campos de texto **“Errou algum?”** e **“Acertou, mas com dificuldade?”**, com seus botões “Marcar” e etiquetas, foram removidos de “Refazer lista”. A avaliação continua feita tocando nos exercícios de “Fazer agora” (vermelho → laranja → verde).
+
+### Alterado
+- No lugar dos dois blocos, permanece apenas o texto explicativo do espaçamento: “Errou = volta amanhã · com dificuldade = 2 dias · tranquilo (o que você não marcar) = 5 dias, e depois vai espaçando mais conforme o histórico deste exercício. A lista pode aparecer amanhã pelos exercícios errados; os demais mantêm o próprio prazo.”
+
+### Arquivos
+`js/modals.js`, `css/styles.css`, `CHANGELOG.md`.
+
+---
+
 ## [v32.3] — Consulta do gabarito visível ao abrir “Refazer lista”
 
 ### Alterado

@@ -572,27 +572,7 @@
           </details>
         </div>
 
-        <div class="redo-block field">
-          <label for="f-wrong-num">Errou algum?</label>
-          <div class="list-score-add">
-            <input id="f-wrong-num" class="text-input" type="text" autocomplete="off" placeholder="ex: 3, 7, 23a, 23: a-b">
-            <button type="button" class="btn-chip btn-chip-danger" data-role="add-wrong">Marcar</button>
-          </div>
-          <p class="field-help" data-role="wrong-msg" role="alert" style="color:#E11D48;display:none"></p>
-          <div class="list-wrong-chips" data-role="wrong-chips"></div>
-          <p class="field-help">O que você não marcar conta como certo (tranquilo).</p>
-        </div>
-
-        <div class="redo-block field">
-          <label for="f-hard-num">Acertou, mas com dificuldade?</label>
-          <div class="list-score-add">
-            <input id="f-hard-num" class="text-input" type="text" autocomplete="off" placeholder="ex: 5; 9a; 12: b-c">
-            <button type="button" class="btn-chip btn-chip-hard" data-role="add-hard">Marcar</button>
-          </div>
-          <p class="field-help" data-role="hard-msg" role="alert" style="color:#E11D48;display:none"></p>
-          <div class="list-wrong-chips" data-role="hard-chips"></div>
-          <p class="field-help">Errou = volta amanhã · com dificuldade = 2 dias · tranquilo (o que você não marcar) = 5 dias, e depois vai espaçando mais conforme o histórico deste exercício. A lista pode aparecer amanhã pelos exercícios errados; os demais mantêm o próprio prazo.</p>
-        </div>
+        <p class="field-help">Errou = volta amanhã · com dificuldade = 2 dias · tranquilo (o que você não marcar) = 5 dias, e depois vai espaçando mais conforme o histórico deste exercício. A lista pode aparecer amanhã pelos exercícios errados; os demais mantêm o próprio prazo.</p>
 
         ${notes ? `<details class="redo-more"><summary>Anotações da lista</summary>${notes}</details>` : ''}
 
@@ -610,9 +590,7 @@
         </div>`,
       wire() {
         const q = (sel) => document.querySelector(sel);
-        const dueEl = q('[data-role="due"]'), chipsEl = q('[data-role="wrong-chips"]'), numEl = q('#f-wrong-num');
-        const hardEl = q('#f-hard-num'), hardMsg = q('[data-role="hard-msg"]'), hardChipsEl = q('[data-role="hard-chips"]');
-        const wrongMsg = q('[data-role="wrong-msg"]');
+        const dueEl = q('[data-role="due"]');
         const sumEl = q('[data-role="summary"]');
         const prog = l.progress || null;
         let wrong = prog ? (prog.wrong || []).map(String) : [];
@@ -687,71 +665,11 @@
 
         function paint() {
           paintDue();
-          // Chaves vêm de dados do usuário: escapar também dentro dos atributos.
-          chipsEl.innerHTML = wrong.map((k) =>
-            `<button type="button" class="wrong-chip" data-k="${esc(k)}" aria-label="Desmarcar ${esc(k)}">${esc(k)}${icon('x', true)}</button>`).join('');
-          hardChipsEl.innerHTML = hardKeys.map((k) =>
-            `<button type="button" class="wrong-chip hard-chip" data-k="${esc(k)}" aria-label="Desmarcar ${esc(k)}">${esc(k)}${icon('x', true)}</button>`).join('');
           const keys = sessionKeys();
           const right = keys.filter((k) => !wrong.includes(k)).length;
           sumEl.textContent = keys.length
             ? `${right} certas${hardKeys.length ? ` (${hardKeys.length} com dificuldade)` : ''} · ${wrong.length} ${wrong.length === 1 ? 'errada' : 'erradas'}` : '';
         }
-
-        // Lê o texto digitado e devolve as chaves válidas (só exercícios cadastrados na lista).
-        function parseInput(text, msgEl) {
-          say(msgEl, '');
-          const r = SC.parseExerciseKeys(text);
-          const scope = SC.listScope(l);
-          const out = []; // número sozinho = todos os itens daquele número na lista
-          r.keys.forEach((k) => {
-            if (scope.includes(k)) out.push(k);
-            else if (!/[a-z]$/i.test(k) && scope.some((x) => parseInt(x, 10) === +k)) scope.filter((x) => parseInt(x, 10) === +k).forEach((x) => out.push(x));
-            else r.invalid.push(k);
-          });
-          r.keys = out;
-          if (!r.keys.length && !r.invalid.length) say(msgEl, 'Digite o número (e a letra, se tiver): 3; 7; 23a; 23: a-b.');
-          else if (r.invalid.length) say(msgEl, `Não está na lista: ${r.invalid.join(', ')}. Cadastre em “Editar”.`);
-          return r;
-        }
-
-        function add() {
-          const r = parseInput(numEl.value, wrongMsg);
-          r.keys.forEach((k) => {
-            if (!wrong.includes(k)) wrong.push(k);
-            hardKeys = hardKeys.filter((x) => x !== k); // um exercício tem só um estado por vez
-            doneKeys = doneKeys.filter((x) => x !== k);
-          });
-          wrong.sort(SC.compareKeys);
-          numEl.value = r.invalid.join(', ');
-          paint();
-          saveProgress();
-          numEl.focus();
-        }
-
-        function addHard() {
-          const r = parseInput(hardEl.value, hardMsg);
-          r.keys.forEach((k) => {
-            wrong = wrong.filter((x) => x !== k);
-            doneKeys = doneKeys.filter((x) => x !== k);
-            if (!hardKeys.includes(k)) hardKeys.push(k);
-          });
-          hardKeys.sort(SC.compareKeys);
-          hardEl.value = r.invalid.join(', ');
-          paint();
-          saveProgress();
-          hardEl.focus();
-        }
-
-        q('[data-role="add-hard"]').addEventListener('click', addHard);
-        hardEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addHard(); } });
-        hardChipsEl.addEventListener('click', (e) => {
-          const b = e.target.closest('.hard-chip');
-          if (!b) return;
-          hardKeys = hardKeys.filter((k) => k !== b.dataset.k);
-          paint();
-          saveProgress();
-        });
 
         // ----- Gabarito: preenchido enquanto você faz a lista (salva na hora, sem fechar) -----
         const gabGrid = q('[data-role="gab-grid"]'), gabMsg = q('[data-role="gab-msg"]'), gabAdd = q('#f-gab-add'), gabCount = q('[data-role="gab-count"]');
@@ -832,18 +750,9 @@
         gabFind.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); findGab(); } });
         gabFind.addEventListener('input', () => { gabResult.innerHTML = ''; }); // não deixa resposta velha na tela
 
-        q('[data-role="add-wrong"]').addEventListener('click', add);
-        numEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
-        chipsEl.addEventListener('click', (e) => {
-          const b = e.target.closest('.wrong-chip');
-          if (!b) return;
-          wrong = wrong.filter((k) => k !== b.dataset.k);
-          paint();
-          saveProgress();
-        });
         q('[data-role="finish"]').addEventListener('click', () => {
           const keys = sessionKeys();
-          if (!keys.length && !wrong.length) { say(wrongMsg, 'Não há exercícios nesta sessão.'); return; }
+          if (!keys.length && !wrong.length) { SC.toast('Não há exercícios nesta sessão.'); return; }
           commit(() => col.put('exerciseLists', SC.applyListSession(cur(), {
             keys, wrong: wrong.slice(), hardKeys: hardKeys.slice(), globalPace: state.settings.listPace,
           })));
