@@ -1,5 +1,21 @@
 # Changelog
 
+## [v32] — Ritmo de revisão das listas (afrouxável)
+
+### Adicionado
+- **Ritmo padrão das listas** em Configurações (⚙︎) e **override por lista** em “Editar lista” → “Ritmo de revisão”. Três opções, com `null`/“Usar padrão” herdando a configuração global: **Padrão (apertado)** = comportamento anterior (fácil 5 → 11 → 25 dias; médio 2 → 3 → 4), **Afrouxado** (fácil 5 → 8 → 11 → 14; médio 3 → 4 → 5) e **Muito afrouxado** (fácil 5 → 10 → 15 → 20; médio 4 → 5 → 6). Valores aproximados: o espalhamento de ±15% e o teto de 180 dias continuam valendo.
+- A 1ª avaliação tranquila continua em **5 dias em todos os ritmos**; o afrouxamento aparece nos acertos seguintes. **Errar sempre volta em 1 dia**, em qualquer ritmo. Questões do banco não são afetadas — mantêm o agendamento SM-2 original.
+- O ritmo efetivo aparece no cabeçalho de “Refazer lista” e no cartão da lista quando há override; a aba Revisão > Listas tem atalho para o ritmo padrão.
+
+### Como funciona
+- `LIST_PACES` e `paceOf(list, globalKey)` em `logic.js`: `list.pace` vence `state.settings.listPace`. `sm2Step` recebe o ritmo e troca a progressão multiplicativa por linear nos ritmos afrouxados (difícil cresce 1 dia por acerto; tranquilo cresce 3 ou 5). EF/histórico continuam sendo guardados normalmente.
+- `state.settings.listPace` entra em `DEFAULT_SETTINGS` (já sincronizado junto de `settings`); listas antigas sem `pace` herdam o padrão.
+
+### Arquivos
+`js/logic.js`, `js/store.js`, `js/modals.js`, `js/screens.js`, `index.html`, `README.md`, `CHANGELOG.md`.
+
+---
+
 ## [v31] — Correções de robustez, segurança e limpeza
 
 ### Corrigido

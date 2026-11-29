@@ -153,6 +153,18 @@
   const GRADUATE_AFTER_N = 4; // acertos seguidos até a questão sair da fila ativa
   const REDO_QUALITY = { wrong: 1, hard: 3, easy: 5 };
 
+  // Ritmo das listas (v25). Erro continua voltando amanhã em TODOS os ritmos.
+  // 'tight' mantém o SM-2 original; 'medium'/'loose' trocam a progressão
+  // multiplicativa por uma linear. A 1ª vez tranquila continua em 5 dias em
+  // todos: a diferença aparece nos acertos seguintes.
+  const LIST_PACES = {
+    tight: { label: 'Padrão (apertado)', hardFirst: 2, hardStep: 0, easyFirst: 5, easyStep: 0, hint: 'fácil 5 → 11 → 25 dias · médio 2 → 3 → 4' },
+    medium: { label: 'Afrouxado', hardFirst: 3, hardStep: 1, easyFirst: 5, easyStep: 3, hint: 'fácil 5 → 8 → 11 dias · médio 3 → 4 → 5' },
+    loose: { label: 'Muito afrouxado', hardFirst: 4, hardStep: 1, easyFirst: 5, easyStep: 5, hint: 'fácil 5 → 10 → 15 dias · médio 4 → 5 → 6' },
+  };
+  // list.pace vence o ritmo padrão (state.settings.listPace, passado pelas telas).
+  const paceOf = (list, globalKey) => LIST_PACES[(list && list.pace) || globalKey] || LIST_PACES.tight;
+
   // Agendamento (v24). Erro reinicia; primeiro acerto tranquilo = 5 dias.
   // Questões mantêm 3 dias para difícil; itens de lista passam 2 como override.
   // Regras fixas na 1ª vez que acerta (ou depois de um erro):
@@ -160,12 +172,13 @@
   //   acertou com dificuldade -> 2 dias
   //   acertou tranquilo       -> 5 dias
   // Depois, o intervalo cresce a cada acerto:
-  //   tranquilo -> anterior x (novo EF x 0,85)   (EF 2,5 => ~x2,1: 5, 11, 23, 49, 104…)
+  //   tranquilo -> anterior x (novo EF x 0,85)   (EF 2,5 => ~x2,1: 5, 11, 25, 57, 133…)
   //   dificuldade -> anterior x ~1,25 (cresce devagar, no mínimo +1 dia)
   // EF ("facilidade", 1,3 a 2,8) sobe um pouco com acertos tranquilos e cai com
   // dificuldade/erro, então o que é difícil para VOCÊ espaça menos. Teto: 180 dias (~6 meses).
   // quality: 1 = errou, 3 = acertou com dificuldade, 5 = acertou tranquilo.
-  function sm2Step(n, EF, prevIntervalDays, quality, firstHardDays) {
+  // pace (opcional): ritmo da lista. Sem ele, usa a regra original (questões).
+  function sm2Step(n, EF, prevIntervalDays, quality, firstHardDays, pace) {
     EF = EF || 2.5;
     if (quality < 3) {
       return { n: 0, EF: Math.max(1.3, EF - 0.2), intervalDays: 1 };
@@ -173,7 +186,13 @@
     const hard = quality < 5;
     const nextEF = hard ? Math.max(1.3, EF - 0.15) : Math.min(2.8, EF + 0.05);
     let interval;
-    if (n === 0) interval = hard ? (firstHardDays || 3) : 5;
+    const stepDays = pace ? (hard ? pace.hardStep : pace.easyStep) : 0;
+    if (stepDays > 0) {
+      // Afrouxado: primeiro acerto mantém a base (3/4 dias no médio, 5 no
+      // tranquilo); os seguintes crescem linearmente em vez de pelo EF.
+      const first = hard ? pace.hardFirst : pace.easyFirst;
+      interval = n === 0 ? first : Math.max(1, prevIntervalDays || 1) + stepDays;
+    } else if (n === 0) interval = hard ? (firstHardDays || 3) : 5;
     else {
       const prev = Math.max(1, prevIntervalDays || 1);
       // Usa o EF JÁ atualizado: com o EF antigo, quem melhora de nota demorava
@@ -371,13 +390,14 @@
     return out;
   }
 
-  function listItems(list) {
+  function listItems(list, globalPace) {
     if (list.items) return clampItems(list.items);
     const items = {};
     const last = (list.history || []).slice(-1)[0];
     // listas muito antigas podem não ter lastReviewedAt; o histórico sabe quando foi
     const reviewedAt = list.lastReviewedAt || (last && last.at) || 0;
     if (last && reviewedAt) {
+      const pace = paceOf(list, globalPace);
       const done = last.total || parseInt(list.total, 10) || Infinity;
       const wrong = (last.wrong || []).map(String);
       const universe = listScope(list).filter((k) => keyNum(k) <= done);
@@ -386,8 +406,8 @@
         const wasWrong = wrong.includes(key) || wrong.includes(String(keyNum(key)));
         const wasHard = !wasWrong && (hard.has(key) || hard.has(String(keyNum(key))));
         const quality = wasWrong ? 1 : wasHard ? 3 : 5;
-        const step = sm2Step(0, 2.5, 1, quality, 2);
-        const days = wasWrong ? 1 : wasHard ? 2 : step.intervalDays;
+        const step = sm2Step(0, 2.5, 1, quality, pace.hardFirst, pace);
+        const days = wasWrong ? 1 : wasHard ? pace.hardFirst : step.intervalDays;
         items[key] = {
           n: wasWrong ? 0 : 1, EF: step.EF, intervalDays: days,
           lastReviewedAt: reviewedAt, nextReviewAt: reviewedAt + days * MS_PER_DAY,
@@ -403,10 +423,10 @@
   //  all   = tudo que está pendente, na ordem de prioridade
   //  today = só o que cabe no limite diário da lista (ou todos, se expand)
   //  first = true quando a lista nunca foi revisada (faz tudo que cadastrou)
-  function listDue(list, now, expand) {
+  function listDue(list, now, expand, globalPace) {
     now = now || Date.now();
     const scope = listScope(list);
-    const all0 = listItems(list);
+    const all0 = listItems(list, globalPace);
     // Só conta o que está cadastrado na lista (o resto do histórico fica guardado).
     const items = {};
     const inScope = new Set(scope);
@@ -467,7 +487,8 @@
 
   function applyListSession(list, session) {
     const now = Date.now();
-    const items = Object.assign({}, listItems(list));
+    const pace = paceOf(list, session.globalPace);
+    const items = Object.assign({}, listItems(list, session.globalPace));
     const wrong = session.wrong.slice();
     const wrongNums = new Set(wrong.filter((k) => !/[a-z]$/i.test(k)).map(keyNum));
     const hardKeys = (session.hardKeys || []).map(String);
@@ -493,7 +514,7 @@
       const it = items[k] || { n: 0, EF: 2.5, intervalDays: 0, lapses: 0 };
       const isWrong = wrong.includes(k);
       const hard = !isWrong && isHard(k);
-      const step = sm2Step(it.n || 0, it.EF || 2.5, it.intervalDays || 1, isWrong ? 1 : (hard ? 3 : 5), 2);
+      const step = sm2Step(it.n || 0, it.EF || 2.5, it.intervalDays || 1, isWrong ? 1 : (hard ? 3 : 5), pace.hardFirst, pace);
       if (!isWrong) right += 1;
       if (hard) hardCount += 1;
       const days = isWrong ? step.intervalDays : spreadDays(step.intervalDays, load);
@@ -524,15 +545,15 @@
   // É calculado a partir dos exercícios, nunca copiado de um valor antigo: antes,
   // exercícios fora do escopo (ou que não entraram na sessão de 10) com vencimento
   // velho puxavam a lista para "Atrasada 11d" mesmo sem nada vencido ao abrir.
-  function listNextAt(list, now) {
+  function listNextAt(list, now, globalPace) {
     now = now || Date.now();
     const scope = listScope(list);
     if (!scope.length) return 0; // lista sem exercícios: nada a revisar (0 = sem data)
-    const items = listItems(list);
+    const items = listItems(list, globalPace);
     const inScope = new Set(scope);
     const keys = Object.keys(items).filter((k) => inScope.has(k));
     if (!keys.length) return list.nextReviewAt || now; // nunca revisada
-    const d = listDue(list, now);
+    const d = listDue(list, now, false, globalPace);
     // Tem coisa vencida/nunca feita, mas o limite de hoje já foi usado: só amanhã.
     if (d.all.length && !d.early && !d.today.length) return startOfTomorrow(now);
     if (d.all.some((k) => !d.items[k])) return now; // ainda há exercício nunca feito
@@ -594,7 +615,7 @@
     return {
       lists: state.exerciseLists.filter((l) => {
         if (l.subject !== subject) return false;
-        const at = listNextAt(l, now); // antes calculado duas vezes por lista
+        const at = listNextAt(l, now, state.settings.listPace); // antes calculado duas vezes por lista
         return at && at <= now;
       }).length,
       questions: state.questionBank.filter((q) => !q.retired && due(q)).length,
@@ -611,13 +632,14 @@
     now = now || Date.now();
     const tick = Math.floor(now / 1000);
     if (queueCache && queueCache.tick === tick
+      && queueCache.pace === state.settings.listPace
       && queueCache.lists === state.exerciseLists
       && queueCache.questions === state.questionBank) return queueCache.queue;
-    const lists = state.exerciseLists.map((x) => ({ kind: 'list', id: x.id, subject: x.subject, nextReviewAt: listNextAt(x, now) }));
+    const lists = state.exerciseLists.map((x) => ({ kind: 'list', id: x.id, subject: x.subject, nextReviewAt: listNextAt(x, now, state.settings.listPace) }));
     const qs = state.questionBank.filter((q) => !q.retired).map((x) => ({ kind: 'question', id: x.id, subject: x.subject, nextReviewAt: x.nextReviewAt }));
     const queue = interleaveBySubject(lists.concat(qs).filter((x) => x.nextReviewAt && x.nextReviewAt <= now)
       .sort((a, b) => a.nextReviewAt - b.nextReviewAt));
-    queueCache = { tick, lists: state.exerciseLists, questions: state.questionBank, queue };
+    queueCache = { tick, pace: state.settings.listPace, lists: state.exerciseLists, questions: state.questionBank, queue };
     return queue;
   }
 
@@ -632,6 +654,7 @@
   Object.assign(SC, {
     calculateAllocations, generateSequence, getDerived,
     GRADUATE_AFTER_N, sm2Step, applyQuestionRedo, applyListSession,
+    LIST_PACES, paceOf,
     SESSION_MAX, dailyLimit, MAX_INTERVAL_DAYS, parseExerciseKeys, parseExerciseEntries, listScope, formatKeys, listItems, listDue, listNextAt, keyLabel, compareKeys,
     visibleAnswers, parseAnswers,
     interleaveBySubject, reviewQueue, pendingReviews, calendarDayDiff, formatDate,

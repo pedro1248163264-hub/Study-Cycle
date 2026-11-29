@@ -75,9 +75,14 @@
   ];
 
   SC.modals.settings = () => ({
-    title: 'Configurações do ciclo',
+    title: 'Configurações',
     body: SETTINGS_FIELDS.map(([name, label, min, max, help]) =>
       inputField({ name, label, help, type: 'number', value: state.settings[name], attrs: `min="${min}" max="${max}"` })).join('')
+      + selectField({
+        name: 'listPace', label: 'Ritmo padrão das listas', value: state.settings.listPace,
+        options: Object.keys(SC.LIST_PACES).map((k) => [k, `${SC.LIST_PACES[k].label} — ${SC.LIST_PACES[k].hint}`]),
+      })
+      + '<p class="field-help">Errar sempre volta no dia seguinte; o ritmo muda só o espaçamento dos acertos. Cada lista pode ter um ritmo próprio em “Editar lista”.</p>'
       + formActions({ save: 'Salvar configurações', cancel: false, saveCls: 'btn-primary-block settings-save' }),
     wire() {
       const n = state.subjects.filter((s) => !s.paused).length;
@@ -97,12 +102,14 @@
           if (streak < 1) errors.push('Horas seguidas por matéria precisa ser pelo menos 1.');
           if ((win > 0) !== (maxS > 0)) errors.push('Para usar a regra de diversidade, preencha tanto a faixa de horas quanto o número máximo de matérias (ou deixe as duas em 0 para desativar).');
           else if (win > 0 && win <= streak) errors.push('A faixa de horas precisa ser maior que as horas seguidas por matéria para fazer diferença.');
+          if (!SC.LIST_PACES[v.listPace]) errors.push('Ritmo das listas inválido.');
           return errors.length ? errors : true;
         },
         onSave: (v) => commit(() => {
           state.settings = {
             weeklyHours: int(v.weeklyHours), minHoursPerSubject: int(v.minHoursPerSubject), streakHours: int(v.streakHours, 1),
             windowHours: int(v.windowHours), maxSubjectsPerWindow: int(v.maxSubjectsPerWindow),
+            listPace: v.listPace,
           };
         }),
       });
@@ -272,6 +279,12 @@
         ${inputField({ name: 'name', label: 'Nome da lista', value: l ? l.name : '', placeholder: 'ex: Lista 3 — Cinemática', bold: true })}
         ${subjectField({ label: 'Matéria (opcional)', value: l ? l.subject || '' : '', none: 'Sem matéria' })}
         ${inputField({ name: 'dailyLimit', label: 'Limite por dia (opcional)', type: 'number', value: l && l.dailyLimit ? l.dailyLimit : '', placeholder: 'padrão: ' + SC.SESSION_MAX, attrs: 'min="1"', help: 'Quantos exercícios desta lista aparecem por dia na revisão. O que passar disso fica para os próximos dias (os errados vêm primeiro).' })}
+        ${selectField({
+          name: 'pace', label: 'Ritmo de revisão', value: l && l.pace || '',
+          options: [['', `Usar padrão (${SC.paceOf(null, state.settings.listPace).label})`]]
+            .concat(Object.keys(SC.LIST_PACES).map((k) => [k, `${SC.LIST_PACES[k].label} — ${SC.LIST_PACES[k].hint}`])),
+        })}
+        <p class="field-help">Errar sempre volta em 1 dia. Afrouxar muda só o tempo dos acertos.</p>
         <div class="field">
           <label>PDF da lista (opcional)</label>
           <div data-pdf-area></div>
@@ -394,6 +407,7 @@
         form = bindForm({
           validate(v) {
             if (!v.name.length) return false;
+            if (v.pace && !SC.LIST_PACES[v.pace]) return 'Ritmo de revisão inválido.';
             const bad = collect().errors;
             return bad.length ? `Número de exercício inválido: ${bad.join(', ')}. Use só o número, com letra se for item (7, 23a).` : true;
           },
@@ -404,7 +418,7 @@
             const root = form.root;
             const stillOpen = () => document.body.contains(root);
             // total/reviewPick são do formato antigo: saem de vez ao salvar.
-            const fields = { name: v.name, subject: v.subject, keys: c.keys, answers: c.answers, total: undefined, reviewPick: undefined, dailyLimit: int(v.dailyLimit) || null, notes: v.notes };
+            const fields = { name: v.name, subject: v.subject, pace: v.pace || null, keys: c.keys, answers: c.answers, total: undefined, reviewPick: undefined, dailyLimit: int(v.dailyLimit) || null, notes: v.notes };
             const oldPath = l && l.pdf && l.pdf.path;
             const saveBtn = root.querySelector('[data-save]');
             const finish = (pdf) => { if (!stillOpen()) return; commit(() => {
@@ -529,7 +543,7 @@
         <div class="redo-main">
         <div class="redo-head">
           <p class="redo-name">${esc(l.name)}</p>
-          <p class="field-help">${esc([l.subject, plural(SC.listScope(l).length, 'exercício', 'exercícios'), `revisão nº ${(l.history || []).length + 1}`].filter(Boolean).join(' · '))}</p>
+          <p class="field-help">${esc([l.subject, SC.paceOf(l, state.settings.listPace).label, plural(SC.listScope(l).length, 'exercício', 'exercícios'), `revisão nº ${(l.history || []).length + 1}`].filter(Boolean).join(' · '))}</p>
           ${lastLine ? `<p class="field-help">${esc(lastLine)}</p>` : ''}
         </div>
 
@@ -607,7 +621,7 @@
         let expand = false;
         const cur = () => col.find('exerciseLists', l.id) || l; // versão mais nova (o gabarito é salvo na hora)
         const say = (el, text) => { el.textContent = text || ''; el.style.display = text ? '' : 'none'; };
-        const due = () => SC.listDue(l, Date.now(), expand);
+        const due = () => SC.listDue(l, Date.now(), expand, state.settings.listPace);
         // exercícios que esta sessão cobre
         const sessionKeys = () => due().today;
 
@@ -819,7 +833,7 @@
           const keys = sessionKeys();
           if (!keys.length && !wrong.length) { say(wrongMsg, 'Não há exercícios nesta sessão.'); return; }
           commit(() => col.put('exerciseLists', SC.applyListSession(cur(), {
-            keys, wrong: wrong.slice(), hardKeys: hardKeys.slice(),
+            keys, wrong: wrong.slice(), hardKeys: hardKeys.slice(), globalPace: state.settings.listPace,
           })));
         });
 

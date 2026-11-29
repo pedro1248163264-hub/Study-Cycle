@@ -242,7 +242,7 @@
   function listCard(l, { meta, actions }) {
     const last = (l.history || []).slice(-1)[0];
     const lastText = last ? `última vez (${formatDate(l.lastReviewedAt)})${scoreText(last)}` : 'ainda não revisada';
-    const d = SC.listDue(l);
+    const d = SC.listDue(l, Date.now(), false, state.settings.listPace);
     const nAns = Object.keys(SC.visibleAnswers(l)).length;
     const scope = SC.listScope(l), nEx = scope.length;
     const todo = !last || d.early || !d.all.length ? ''
@@ -253,7 +253,7 @@
       main: cardMain({
         meta,
         title: l.name,
-        detail: [l.subject, plural(nEx, 'exercício', 'exercícios'), todo, l.progress ? 'sessão em andamento' : '', nAns ? `gabarito: ${nAns}` : '', lastText].filter(Boolean).join(' · '),
+        detail: [l.subject, l.pace ? `ritmo: ${SC.paceOf(l, state.settings.listPace).label}` : '', plural(nEx, 'exercício', 'exercícios'), todo, l.progress ? 'sessão em andamento' : '', nAns ? `gabarito: ${nAns}` : '', lastText].filter(Boolean).join(' · '),
       }) + (nEx ? `<p class="log-card-detail list-pick"><strong>Exercícios:</strong> ${esc(SC.formatKeys(scope))}</p>` : ''),
       actions: (l.pdf ? [chip('Ver PDF', 'eye', 'modal', { modal: 'listPdf', id: l.id })] : []).concat(actions),
     });
@@ -281,7 +281,7 @@
 
   function reviewTodayHtml() {
     const now = Date.now();
-    const items = (list, kind) => list.map((x) => Object.assign({ kind }, x, kind === 'list' ? { nextReviewAt: SC.listNextAt(x, now) } : {}));
+    const items = (list, kind) => list.map((x) => Object.assign({ kind }, x, kind === 'list' ? { nextReviewAt: SC.listNextAt(x, now, state.settings.listPace) } : {}));
     const pending = items(state.exerciseLists, 'list')
       .concat(items(state.questionBank.filter((q) => !q.retired), 'question'))
       .filter((x) => x.nextReviewAt)
@@ -304,7 +304,7 @@
 
   function reviewListsHtml() {
     const all = state.exerciseLists;
-    const shown = applyFilters(all, 'lists').sort((a, b) => (SC.listNextAt(a) || 8.64e15) - (SC.listNextAt(b) || 8.64e15)); // lista sem exercícios vai para o fim
+    const shown = applyFilters(all, 'lists').sort((a, b) => (SC.listNextAt(a, Date.now(), state.settings.listPace) || 8.64e15) - (SC.listNextAt(b, Date.now(), state.settings.listPace) || 8.64e15)); // lista sem exercícios vai para o fim
     let list;
     if (all.length === 0) {
       list = emptyState('bookMarked', 'Nenhuma lista no ciclo', 'Adicione uma lista de exercícios e vá cadastrando os que quiser (na ordem que quiser, pulando os que não fez). Ela volta para você refazer em intervalos crescentes, e a cada vez o app pergunta como foi.', button('Adicionar lista', 'plus', 'modal', { modal: 'exerciseList' }));
@@ -313,7 +313,7 @@
     } else {
       list = cardList(shown.map((l) => listCard(l, {
         meta: [
-          dueBadge(SC.listNextAt(l)),
+          dueBadge(SC.listNextAt(l, Date.now(), state.settings.listPace)),
           `<span class="log-card-subject">${plural((l.history || []).length, 'revisão', 'revisões')}</span>`,
         ],
         actions: [
@@ -325,7 +325,7 @@
     }
     return `
       <div class="section-header" style="margin-top:-0.5rem">
-        <div></div>
+        <div>${chip(`Ritmo: ${SC.paceOf(null, state.settings.listPace).label}`, 'clock', 'modal', { modal: 'settings' })}</div>
         ${button('Adicionar lista', 'plus', 'modal', { modal: 'exerciseList' }, 'card-outline')}
       </div>
       ${all.length ? filterBar('lists', [{ field: 'subject', all: 'Todas as matérias', options: subjectFilterOptions(all).map((s) => [s, s]) }], shown.length) : ''}
