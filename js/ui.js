@@ -301,7 +301,7 @@
   }
 
   // Modo fila: ao terminar uma revisão, abre a próxima vencida; sem pendência, avisa e fecha.
-  // queueDone evita voltar a um item já aberto nesta rodada (ex.: "salvar e continuar depois").
+  // queueDone evita voltar a um item já aberto nesta rodada (ex.: fechar e continuar depois).
   function nextInQueue() {
     // Listas e questões têm coleções e IDs independentes. A chave composta
     // evita que uma colisão de ID faça um item da fila ser pulado.

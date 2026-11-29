@@ -1,5 +1,16 @@
 # Changelog
 
+## [v32.2] — Revisão de lista: salvamento automático e exercício tranquilo em verde
+
+### Alterado
+- **“Salvar e continuar depois” removido** de “Refazer lista”. O progresso da sessão (errados, com dificuldade e tranquilos) agora é gravado sozinho a cada alteração nos chips ou nos campos de marcação; fechar e reabrir a lista retoma de onde parou. Sem marcações, o progresso é limpo.
+- **3º clique no exercício = tranquilo em verde** (feito e acertado nesta sessão), em vez de voltar à cor neutra. O ciclo passa a ser: vermelho (errou) → laranja (com dificuldade) → verde (tranquilo) → vermelho. O verde também volta ao reabrir uma sessão interrompida. O agendamento continua o mesmo: o que não está vermelho/laranja conta como acerto tranquilo ao concluir.
+
+### Arquivos
+`js/modals.js`, `js/store.js`, `js/ui.js`, `css/styles.css`, `README.md`, `CHANGELOG.md`.
+
+---
+
 ## [v32.1] — Gabarito mais acessível em “Refazer lista”
 
 ### Alterado

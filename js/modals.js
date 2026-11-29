@@ -599,9 +599,8 @@
         <div class="redo-footer">
           <p class="redo-summary" data-role="summary"></p>
           <button type="button" class="btn-primary-block" data-role="finish">Concluir revisão</button>
-          <button type="button" class="btn-secondary-block" data-role="save-progress">Salvar e continuar depois</button>
-          <p class="field-help" data-role="progress-msg" role="alert" style="color:#E11D48;display:none"></p>
           <button type="button" class="btn-secondary-block" data-action="close-modal">Cancelar</button>
+          <p class="field-help">O progresso é salvo automaticamente a cada alteração. Pode fechar e continuar depois.</p>
         </div>
         </div>
         ${l.pdf ? `<details class="redo-pdf" data-role="pdf">
@@ -613,11 +612,24 @@
         const q = (sel) => document.querySelector(sel);
         const dueEl = q('[data-role="due"]'), chipsEl = q('[data-role="wrong-chips"]'), numEl = q('#f-wrong-num');
         const hardEl = q('#f-hard-num'), hardMsg = q('[data-role="hard-msg"]'), hardChipsEl = q('[data-role="hard-chips"]');
-        const wrongMsg = q('[data-role="wrong-msg"]'), progMsg = q('[data-role="progress-msg"]');
+        const wrongMsg = q('[data-role="wrong-msg"]');
         const sumEl = q('[data-role="summary"]');
         const prog = l.progress || null;
         let wrong = prog ? (prog.wrong || []).map(String) : [];
         let hardKeys = prog ? (prog.hardKeys || []).map(String) : [];
+        let doneKeys = prog ? (prog.doneKeys || []).map(String) : []; // 3º clique: tranquilo (verde)
+        // Salva a sessão sem fechar o modal: qualquer mudança na avaliação fica guardada.
+        const saveProgress = () => {
+          const progress = {
+            wrong: wrong.slice().sort(SC.compareKeys),
+            hardKeys: hardKeys.slice().sort(SC.compareKeys),
+            doneKeys: doneKeys.slice().sort(SC.compareKeys),
+            at: Date.now(),
+          };
+          const marked = progress.wrong.length || progress.hardKeys.length || progress.doneKeys.length;
+          col.patch('exerciseLists', l.id, { progress: marked ? progress : null });
+          SC.saveState();
+        };
         let expand = false;
         const cur = () => col.find('exerciseLists', l.id) || l; // versão mais nova (o gabarito é salvo na hora)
         const say = (el, text) => { el.textContent = text || ''; el.style.display = text ? '' : 'none'; };
@@ -630,8 +642,8 @@
           const keys = d.today;
           const lap = new Set(d.lapsed);
           const chip = (k) => {
-            const on = wrong.includes(k), hd = hardKeys.includes(k);
-            return `<button type="button" class="due-chip${lap.has(k) ? ' is-lapsed' : ''}${on ? ' is-wrong' : ''}${hd ? ' is-hard' : ''}" data-k="${esc(k)}" aria-pressed="${on || hd}" aria-label="${esc(SC.keyLabel(k, d.items))}${on ? ' (errado)' : hd ? ' (com dificuldade)' : ''}">${esc(SC.keyLabel(k, d.items))}</button>`;
+            const on = wrong.includes(k), hd = hardKeys.includes(k), dn = doneKeys.includes(k);
+            return `<button type="button" class="due-chip${lap.has(k) ? ' is-lapsed' : ''}${on ? ' is-wrong' : ''}${hd ? ' is-hard' : ''}${dn ? ' is-done' : ''}" data-k="${esc(k)}" aria-pressed="${on || hd || dn}" aria-label="${esc(SC.keyLabel(k, d.items))}${on ? ' (errado)' : hd ? ' (com dificuldade)' : dn ? ' (tranquilo, já feito)' : ''}">${esc(SC.keyLabel(k, d.items))}</button>`;
           };
           const head = !d.scope.length
             ? '<p class="field-help">Esta lista ainda não tem exercícios. Toque em “Editar” na lista para cadastrá-los.</p>'
@@ -646,23 +658,31 @@
             ${head}
             ${capNote}
             <div class="due-chips">${keys.map(chip).join('')}</div>
-            ${keys.length ? '<p class="field-help">Toque no exercício: 1× = errou (vermelho), 2× = acertou com dificuldade (laranja), 3× = tranquilo.</p>' : ''}
+            ${keys.length ? '<p class="field-help">Toque no exercício: 1× = errou (vermelho), 2× = acertou com dificuldade (laranja), 3× = tranquilo (verde: já feito e acertado). O próximo toque volta a “errou”.</p>' : ''}
             ${d.lapsed.length ? '<p class="field-help"><span class="legend-dot"></span>Em vermelho claro: você errou na última vez.</p>' : ''}
             ${hidden > 0 ? `<button type="button" class="btn-chip" data-role="more">Fazer também os ${hidden} que sobraram</button>` : ''}`;
           const more = dueEl.querySelector('[data-role="more"]');
           if (more) more.addEventListener('click', () => { expand = true; paint(); });
         }
 
-        // Tocar num exercício de "Fazer agora" marca/desmarca como errado.
+        // Tocar num exercício de "Fazer agora": errou → difícil → tranquilo (verde) → errou.
         dueEl.addEventListener('click', (e) => {
           const b = e.target.closest('.due-chip');
           if (!b) return;
           const k = b.dataset.k;
-          // tranquilo -> errou -> com dificuldade -> tranquilo
-          if (wrong.includes(k)) { wrong = wrong.filter((x) => x !== k); hardKeys.push(k); hardKeys.sort(SC.compareKeys); }
-          else if (hardKeys.includes(k)) hardKeys = hardKeys.filter((x) => x !== k);
-          else { wrong.push(k); wrong.sort(SC.compareKeys); }
+          doneKeys = doneKeys.filter((x) => x !== k); // um exercício tem só um estado por vez
+          if (wrong.includes(k)) {
+            wrong = wrong.filter((x) => x !== k);
+            hardKeys.push(k);
+          } else if (hardKeys.includes(k)) {
+            hardKeys = hardKeys.filter((x) => x !== k);
+            doneKeys.push(k);
+          } else {
+            wrong.push(k);
+          }
+          wrong.sort(SC.compareKeys); hardKeys.sort(SC.compareKeys); doneKeys.sort(SC.compareKeys);
           paint();
+          saveProgress();
         });
 
         function paint() {
@@ -699,11 +719,13 @@
           const r = parseInput(numEl.value, wrongMsg);
           r.keys.forEach((k) => {
             if (!wrong.includes(k)) wrong.push(k);
-            hardKeys = hardKeys.filter((x) => x !== k); // errado e “com dificuldade” ao mesmo tempo não existe
+            hardKeys = hardKeys.filter((x) => x !== k); // um exercício tem só um estado por vez
+            doneKeys = doneKeys.filter((x) => x !== k);
           });
           wrong.sort(SC.compareKeys);
           numEl.value = r.invalid.join(', ');
           paint();
+          saveProgress();
           numEl.focus();
         }
 
@@ -711,11 +733,13 @@
           const r = parseInput(hardEl.value, hardMsg);
           r.keys.forEach((k) => {
             wrong = wrong.filter((x) => x !== k);
+            doneKeys = doneKeys.filter((x) => x !== k);
             if (!hardKeys.includes(k)) hardKeys.push(k);
           });
           hardKeys.sort(SC.compareKeys);
           hardEl.value = r.invalid.join(', ');
           paint();
+          saveProgress();
           hardEl.focus();
         }
 
@@ -726,6 +750,7 @@
           if (!b) return;
           hardKeys = hardKeys.filter((k) => k !== b.dataset.k);
           paint();
+          saveProgress();
         });
 
         // ----- Gabarito: preenchido enquanto você faz a lista (salva na hora, sem fechar) -----
@@ -822,13 +847,8 @@
           if (!b) return;
           wrong = wrong.filter((k) => k !== b.dataset.k);
           paint();
+          saveProgress();
         });
-        q('[data-role="save-progress"]').addEventListener('click', () => {
-          if (!wrong.length && !hardKeys.length) { say(progMsg, 'Marque ao menos um exercício (errou ou com dificuldade) para guardar.'); return; }
-          say(progMsg, '');
-          commit(() => col.patch('exerciseLists', l.id, { progress: { wrong: wrong.slice(), hardKeys: hardKeys.slice(), at: Date.now() } }));
-        });
-
         q('[data-role="finish"]').addEventListener('click', () => {
           const keys = sessionKeys();
           if (!keys.length && !wrong.length) { say(wrongMsg, 'Não há exercícios nesta sessão.'); return; }
