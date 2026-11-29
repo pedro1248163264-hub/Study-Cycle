@@ -1,5 +1,15 @@
 # Changelog
 
+## [v32.1] — Gabarito mais acessível em “Refazer lista”
+
+### Alterado
+- O bloco **Gabarito** (consulta da resposta de um exercício e “Editar gabarito”) agora fica logo acima de “Errou algum?”, antes dos blocos de avaliação. A ordem dos demais blocos continua a mesma.
+
+### Arquivos
+`js/modals.js`, `CHANGELOG.md`.
+
+---
+
 ## [v32] — Ritmo de revisão das listas (afrouxável)
 
 ### Adicionado

@@ -552,6 +552,26 @@
           <div data-role="due"></div>
         </div>
 
+        <details class="redo-more" data-role="gab">
+          <summary>Gabarito <span data-role="gab-count"></span></summary>
+          <label class="gab-find-label" for="f-gab-find">Ver a resposta de um exercício</label>
+          <div class="list-score-add">
+            <input id="f-gab-find" class="text-input" type="text" autocomplete="off" inputmode="text" enterkeyhint="search" placeholder="ex: 7, 23a ou 3, 8, 12b">
+            <button type="button" class="btn-chip" data-role="gab-find">Ver</button>
+          </div>
+          <div class="gab-result" data-role="gab-result" aria-live="polite"></div>
+          <details class="redo-more" data-role="gab-edit">
+            <summary>Editar gabarito</summary>
+            <div class="list-score-add">
+              <input id="f-gab-add" class="text-input" type="text" autocomplete="off" placeholder="ex: 1: C; 3a: 12; 3b: Falso">
+              <button type="button" class="btn-chip" data-role="gab-add">Salvar</button>
+            </div>
+            <p class="field-help" data-role="gab-msg" role="alert" style="color:#E11D48;display:none"></p>
+            <div class="gab-grid" data-role="gab-grid"></div>
+            <p class="field-help">Salva na hora, junto da lista. Aparecem os exercícios da lista e os que já têm resposta. Para um que não está aqui (ex.: 3b), use o campo de cima. Respostas com <code>$...$</code> ou comandos LaTeX ganham prévia formatada embaixo do campo. Atenção: aqui as respostas ficam todas visíveis.</p>
+          </details>
+        </details>
+
         <div class="redo-block field">
           <label for="f-wrong-num">Errou algum?</label>
           <div class="list-score-add">
@@ -573,26 +593,6 @@
           <div class="list-wrong-chips" data-role="hard-chips"></div>
           <p class="field-help">Errou = volta amanhã · com dificuldade = 2 dias · tranquilo (o que você não marcar) = 5 dias, e depois vai espaçando mais conforme o histórico deste exercício. A lista pode aparecer amanhã pelos exercícios errados; os demais mantêm o próprio prazo.</p>
         </div>
-
-        <details class="redo-more" data-role="gab">
-          <summary>Gabarito <span data-role="gab-count"></span></summary>
-          <label class="gab-find-label" for="f-gab-find">Ver a resposta de um exercício</label>
-          <div class="list-score-add">
-            <input id="f-gab-find" class="text-input" type="text" autocomplete="off" inputmode="text" enterkeyhint="search" placeholder="ex: 7, 23a ou 3, 8, 12b">
-            <button type="button" class="btn-chip" data-role="gab-find">Ver</button>
-          </div>
-          <div class="gab-result" data-role="gab-result" aria-live="polite"></div>
-          <details class="redo-more" data-role="gab-edit">
-            <summary>Editar gabarito</summary>
-            <div class="list-score-add">
-              <input id="f-gab-add" class="text-input" type="text" autocomplete="off" placeholder="ex: 1: C; 3a: 12; 3b: Falso">
-              <button type="button" class="btn-chip" data-role="gab-add">Salvar</button>
-            </div>
-            <p class="field-help" data-role="gab-msg" role="alert" style="color:#E11D48;display:none"></p>
-            <div class="gab-grid" data-role="gab-grid"></div>
-            <p class="field-help">Salva na hora, junto da lista. Aparecem os exercícios da lista e os que já têm resposta. Para um que não está aqui (ex.: 3b), use o campo de cima. Respostas com <code>$...$</code> ou comandos LaTeX ganham prévia formatada embaixo do campo. Atenção: aqui as respostas ficam todas visíveis.</p>
-          </details>
-        </details>
 
         ${notes ? `<details class="redo-more"><summary>Anotações da lista</summary>${notes}</details>` : ''}
 
