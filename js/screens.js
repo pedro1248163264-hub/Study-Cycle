@@ -21,17 +21,19 @@
       <section class="card cycle-overview">
         <div class="cycle-overview-inner">
           <div class="cycle-info">
-            <h2 class="eyebrow">Ciclo desta semana</h2>
+          <h2 class="eyebrow">Ciclo atual · iniciado em ${formatDate(state.cycleStartedAt)}</h2>
             <div class="cycle-total">
               <span class="cycle-total-num">${d.totalCompleted}</span>
-              <span class="cycle-total-label">/ ${d.totalAllocated} h concluídas</span>
+            <span class="cycle-total-label">/ ${d.totalAllocated} h concluídas · ${d.plannedHours} h planejadas</span>
             </div>
             <div class="progress-track"><div class="progress-fill" style="width:${d.overallProgress}%"></div></div>
+          ${!d.minimumFitsBudget ? '<p class="field-help">O mínimo por matéria não cabe no orçamento atual; a divisão foi ajustada para respeitar as horas disponíveis.</p>' : ''}
           </div>
           <div class="cycle-actions">
             ${d.isCycleComplete
               ? button('Reiniciar ciclo', 'rotateCcw', 'reset-cycle')
               : button('Registrar tempo', 'clock', 'modal', { modal: 'logTime' })}
+            ${state.cycleHistory.length ? button('Ciclos anteriores', 'clock', 'modal', { modal: 'cycleHistory' }, 'card-outline') : ''}
           </div>
         </div>
       </section>`;
@@ -51,13 +53,16 @@
         <div class="subjects-grid">${subjectCards(d)}</div>
       </section>`;
 
-    const nDue = SC.reviewQueue(state).length;
-    const reviews = nDue ? `
+    const todayPlan = SC.reviewPlan(state);
+    const nDue = todayPlan.selected.length;
+    const deferred = todayPlan.deferred.length + todayPlan.listDeferredCount;
+    const reviews = todayPlan.totalCandidates ? `
       <section class="section">
         <div class="section-header"><h3>Revisões de hoje</h3></div>
         <div class="card sequence-card"><div class="sequence-content">
-          <p class="log-card-name">${plural(nDue, 'item vencido', 'itens vencidos')} — listas e questões misturadas, uma depois da outra.</p>
-          ${button('Começar revisões', 'repeat', 'start-queue')}
+          <p class="log-card-name">${plural(nDue, 'unidade selecionada', 'unidades selecionadas')} · cerca de ${todayPlan.selectedMinutes} min. Orçamento efetivo: ${todayPlan.budgetMinutes} min, após reservar ${todayPlan.contentReserveMinutes} min para conteúdo. ${deferred ? `${deferred} ficam para depois.` : 'Limite respeitado.'}</p>
+          ${nDue ? button('Começar revisões', 'repeat', 'start-queue') : ''}
+          ${deferred ? '<button type="button" class="btn-secondary-block" data-action="start-queue-all">Continuar tudo (ignorar limites)</button>' : ''}
         </div></div>
       </section>` : '';
     return `<div>${overview}${sequence}${reviews}${subjects}</div>`; // <div> simples: o espaçamento vem do CSS de blocos
@@ -67,11 +72,13 @@
     if (!d.nextStudy) {
       const none = d.allocatedSubjects.length === 0;
       const allPaused = none && d.pausedCount > 0;
+      const unconfigured = !allPaused && !none && d.plannedHours <= 0;
       return `
         <div class="sequence-empty">
-          ${icon(allPaused ? 'pause' : 'checkCircle')}
-          <p class="sequence-empty-title">${allPaused ? 'Todas as matérias estão pausadas' : none ? 'Adicione matérias para começar' : 'Tudo em dia!'}</p>
-          <p class="sequence-empty-sub">${allPaused ? 'Retome ao menos uma matéria para gerar a sequência.' : none ? 'Defina suas matérias e configurações para gerar a sequência.' : 'Registre mais tempo ou reinicie o ciclo.'}</p>
+          ${icon(allPaused ? 'pause' : unconfigured ? 'clock' : 'checkCircle')}
+          <p class="sequence-empty-title">${allPaused ? 'Todas as matérias estão pausadas' : none ? 'Adicione matérias para começar' : unconfigured ? 'Defina as horas do ciclo' : 'Tudo em dia!'}</p>
+          <p class="sequence-empty-sub">${allPaused ? 'Retome ao menos uma matéria para gerar a sequência.' : none ? 'Defina suas matérias e configurações para gerar a sequência.' : unconfigured ? 'Abra Configurações e informe quantas horas estão disponíveis por semana.' : 'Registre mais tempo ou reinicie o ciclo.'}</p>
+          ${unconfigured ? button('Configurar horas', 'settings', 'modal', { modal: 'settings' }, 'card-outline') : ''}
         </div>`;
     }
     const rest = d.sequence.slice(1, 10);
@@ -148,6 +155,8 @@
       Video: [log.episode && `EP ${log.episode}`, log.timestamp],
       Question: [log.exerciseNumber && `Exercício ${log.exerciseNumber}`],
     }[log.category] || [];
+    if (log.lastUnit) parts.push(`Última unidade: ${log.lastUnit}`);
+    if (log.lastProgressAt) parts.push(`avanço ${formatDate(log.lastProgressAt)}`);
     return parts.filter(Boolean).join(' · ');
   }
 
@@ -161,9 +170,11 @@
     if (!compact && log.subject) meta.push(`<span class="log-card-subject">${esc(log.subject)}</span>`);
     if (!compact && done) meta.push(`<span class="pill-completed">${icon('check')}Concluído</span>`);
     const actions = compact
-      ? [chip('Continuar', null, 'modal', { modal: 'studyLog', id: log.id }, 'success')]
+      ? [chip('Continuar', null, 'modal', { modal: 'studyLog', id: log.id }, 'success'),
+        !done ? chip('Registrar progresso', 'clock', 'modal', { modal: 'studyProgress', id: log.id }) : '']
       : [
         chip('Editar', 'edit', 'modal', { modal: 'studyLog', id: log.id }),
+        !done ? chip('Registrar sessão', 'clock', 'modal', { modal: 'studyProgress', id: log.id }) : '',
         done
           ? chip('Reativar', 'rotateCcw', 'patch', { col: 'studyLogs', id: log.id, set: JSON.stringify({ status: 'active' }) })
           : chip('Concluir', 'check', 'patch', { col: 'studyLogs', id: log.id, set: JSON.stringify({ status: 'completed' }) }, 'success'),
@@ -213,8 +224,26 @@
       list = cardList(shown.map((l) => studyLogCard(l)));
     }
 
+    const sessions = state.studySessions || [];
+    const minutes = sessions.reduce((sum, session) => sum + (Number(session.minutes) || 0), 0);
+    const uniqueAdvances = new Set(sessions.filter((session) => session.advanced)
+      .map((session) => `${session.logId}:${String(session.unit || '').toLocaleLowerCase('pt-BR')}:${String(session.position || '').toLocaleLowerCase('pt-BR')}`)).size;
+    const activity = `<div class="study-log-activity card"><strong>Atividade registrada</strong><span>${sessions.length} sessões · ${minutes} min informados · ${uniqueAdvances} unidades/posições diferentes concluídas</span><small>O tempo é anotado manualmente; não representa tempo de tela.</small></div>`;
+    const recentSessions = sessions.slice().sort((a, b) => b.endedAt - a.endedAt).slice(0, 10);
+    const sessionHistory = recentSessions.length ? `<section class="section study-session-history">
+      <h3>Sessões recentes</h3>
+      ${cardList(recentSessions.map((session) => {
+        const log = state.studyLogs.find((item) => item.id === session.logId);
+        const date = session.endedAt ? new Date(session.endedAt).toLocaleString('pt-BR') : 'Data desconhecida';
+        const detail = [session.unit, session.position, session.minutes ? `${session.minutes} min informados` : 'duração não informada',
+          session.advanced ? 'avanço registrado' : 'posição repetida'].filter(Boolean).join(' · ');
+        return `<article class="card study-log-session-card"><p class="log-card-name">${esc(log ? log.name : 'Material removido')} · ${esc(session.subject || 'Sem matéria')}</p><p class="log-card-detail">${esc(date)} · ${esc(detail)}</p></article>`;
+      }))}
+    </section>` : '';
     return `<div class="screen">
       ${screenHeader('Study Log', 'Acompanhe o que você está estudando e onde parou.', button('Adicionar registro', 'plus', 'modal', { modal: 'studyLog' }))}
+      ${activity}
+      ${sessionHistory}
       ${tabs('studyLogTab', [{ key: 'active', label: 'Ativos', count: active.length }, { key: 'completed', label: 'Concluídos', count: completed.length }])}
       ${base.length ? filterBar('log', [
         { field: 'subject', all: 'Todas as matérias', options: subjectFilterOptions(state.studyLogs).map((s) => [s, s]) },
@@ -245,6 +274,7 @@
     const d = SC.listDue(l, Date.now(), false, state.settings.listPace);
     const nAns = Object.keys(SC.visibleAnswers(l)).length;
     const scope = SC.listScope(l), nEx = scope.length;
+    const linkedSkills = new Set(Object.values(l.skillMap || {})).size;
     const todo = !last || d.early || !d.all.length ? ''
       : (d.today.length < d.all.length
         ? (d.today.length ? `${d.today.length} hoje (${d.all.length} vencidos, limite ${d.limit}/dia)` : `${d.all.length} vencidos · limite de hoje já feito`)
@@ -253,19 +283,21 @@
       main: cardMain({
         meta,
         title: l.name,
-        detail: [l.subject, l.pace ? `ritmo: ${SC.paceOf(l, state.settings.listPace).label}` : '', plural(nEx, 'exercício', 'exercícios'), todo, l.progress ? 'sessão em andamento' : '', nAns ? `gabarito: ${nAns}` : '', lastText].filter(Boolean).join(' · '),
+        detail: [l.subject, l.pace ? `ritmo: ${SC.paceOf(l, state.settings.listPace).label}` : '', plural(nEx, 'exercício', 'exercícios'), linkedSkills ? plural(linkedSkills, 'competência vinculada', 'competências vinculadas') : '', todo, l.progress ? 'sessão em andamento' : '', nAns ? `gabarito: ${nAns}` : '', lastText].filter(Boolean).join(' · '),
       }) + (nEx ? `<p class="log-card-detail list-pick"><strong>Exercícios:</strong> ${esc(SC.formatKeys(scope))}</p>` : ''),
       actions: (l.pdf ? [chip('Ver PDF', 'eye', 'modal', { modal: 'listPdf', id: l.id })] : []).concat(actions),
     });
   }
 
   function questionCard(q, { meta, actions, title }) {
+    const skill = q.skillId && state.learningSkills.find((x) => x.id === q.skillId);
     return logCard({
       thumb: q.imageData,
+      thumbAlt: q.imageAlt || q.statementText || q.topic || 'Imagem da questão',
       main: cardMain({
         meta,
         title: title || [q.subject, q.topic].filter(Boolean).join(' · ') || 'Questão salva',
-        detail: q.statementText ? excerpt(q.statementText, 90) : '',
+        detail: [q.statementText ? excerpt(q.statementText, 90) : '', skill ? `Competência: ${skill.name}${skill.provisionalMastery ? ' · domínio provisório' : ''}` : ''].filter(Boolean).join(' · '),
       }),
       actions,
     });
@@ -274,31 +306,38 @@
   // Item da fila "Hoje"/"Próximas": lista ou questão.
   function queueItem(item) {
     if (item.kind === 'list') {
-      return listCard(item, { meta: [typeTag('bookMarked', 'Lista'), dueBadge(item.nextReviewAt)], actions: [listRedoChip(item)] });
+      const list = state.exerciseLists.find((x) => x.id === item.id);
+      if (!list) return '';
+      return logCard({
+        main: cardMain({ meta: [typeTag('bookMarked', 'Exercício de lista'), dueBadge(item.nextReviewAt)],
+          title: list.name, detail: [list.subject, `Exercício ${item.key}`, `~${item.minutes} min`].filter(Boolean).join(' · ') }),
+        actions: [chip('Refazer', 'repeat', 'modal', { modal: 'listRedo', id: item.id, key: item.key })],
+      });
     }
-    return questionCard(item, { meta: [typeTag('image', 'Questão'), dueBadge(item.nextReviewAt)], actions: [redoChip(item)] });
+    const question = state.questionBank.find((x) => x.id === item.id);
+    if (!question) return '';
+    return questionCard(question, { meta: [typeTag('image', 'Questão'), dueBadge(item.nextReviewAt)],
+      title: question.topic || (question.statementText ? excerpt(question.statementText, 60) : 'Questão salva'),
+      actions: [redoChip(question)] });
   }
 
   function reviewTodayHtml() {
     const now = Date.now();
-    const items = (list, kind) => list.map((x) => Object.assign({ kind }, x, kind === 'list' ? { nextReviewAt: SC.listNextAt(x, now, state.settings.listPace) } : {}));
-    const pending = items(state.exerciseLists, 'list')
-      .concat(items(state.questionBank.filter((q) => !q.retired), 'question'))
-      .filter((x) => x.nextReviewAt)
-      .sort((a, b) => a.nextReviewAt - b.nextReviewAt);
-    const due = SC.interleaveBySubject(pending.filter((x) => x.nextReviewAt <= now));
-    const upcoming = pending.filter((x) => x.nextReviewAt > now).slice(0, 10);
+    const plan = SC.reviewPlan(state, now);
+    const deferred = plan.deferred.length + plan.listDeferredCount;
 
     return {
-      dueCount: due.length,
-      html: (due.length === 0
-        ? emptyState('checkCircle', 'Nada para revisar agora', 'Quando uma lista ou questão vencer, aparece aqui — misturadas entre matérias de propósito, pra treinar o reconhecimento igual na prova.')
-        : cardList(due.map(queueItem)))
-        + (upcoming.length ? `
-        <div class="section" style="margin-top:0.5rem">
-          <div class="review-section-title">${icon('clock')}Próximas revisões</div>
-          ${cardList(upcoming.map(queueItem))}
-        </div>` : ''),
+      dueCount: plan.selected.length,
+      plan,
+      html: (plan.totalCandidates === 0
+        ? emptyState('checkCircle', 'Nada vencido agora', 'Quando uma unidade vencer, ela aparece aqui com uma estimativa de duração.')
+        : `<div class="review-plan-summary card">
+            <p><strong>${plan.selected.length}</strong> selecionadas · <strong>~${plan.selectedMinutes} min</strong> estimados · orçamento efetivo ${plan.budgetMinutes} min (limite ${plan.reviewCapMinutes} min, com ${plan.contentReserveMinutes} min reservados para conteúdo).</p>
+            ${deferred ? `<p class="field-help">${deferred} unidades adiadas continuam vencidas e aparecem nos próximos dias sem aumentar o limite.</p>` : ''}
+            ${plan.selected.length || deferred ? `<div class="plan-actions">${plan.selected.length ? button('Começar revisões', 'repeat', 'start-queue') : ''}${deferred ? '<button type="button" class="btn-secondary-block" data-action="start-queue-all">Continuar tudo (ignorar limites)</button>' : ''}</div>` : ''}
+          </div>`
+          + (plan.selected.length ? cardList(plan.selected.map(queueItem)) : emptyState('clock', 'Nenhuma unidade cabe no orçamento de revisão', `${plan.totalCandidates} unidades vencidas permanecem para depois. Ajuste o tempo disponível e a reserva para conteúdo em Configurações ou escolha “Continuar tudo”.`))
+          + (deferred ? `<p class="field-help">${deferred} unidades aguardam. Elas continuam vencidas; o limite de hoje é ${plan.budgetMinutes} minutos.</p>` : ''),
     };
   }
 
@@ -371,12 +410,80 @@
       ${list}`;
   }
 
+  function learningEvidenceHtml() {
+    const events = (state.learningEvents || []).slice().sort((a, b) => a.attemptedAt - b.attemptedAt);
+    const count = (outcome) => events.filter((event) => event.outcome === outcome).length;
+    const refKey = (ref) => ref && ref.kind && ref.id ? `${ref.kind}:${ref.id}:${ref.key || ''}` : '';
+    const delayedEligibleAfter = (days) => {
+      const eligible = [];
+      events.forEach((event, index) => {
+        const key = refKey(event.exerciseRef);
+        if (!key) return;
+        let prior = null;
+        for (let i = index - 1; i >= 0; i--) {
+          if (events[i].skillId === event.skillId) { prior = events[i]; break; }
+        }
+        if (prior && event.attemptedAt - prior.attemptedAt >= days * 86400000
+          && refKey(prior.exerciseRef) && refKey(prior.exerciseRef) !== key) eligible.push(event);
+      });
+      return eligible;
+    };
+    const delayed7 = delayedEligibleAfter(7), delayed30 = delayedEligibleAfter(30);
+    const independentCount = (sample) => sample.filter((event) => event.outcome === 'independent').length;
+    const delayedIndependent7 = independentCount(delayed7), delayedIndependent30 = independentCount(delayed30);
+    const cohorts = {};
+    events.forEach((event) => {
+      const version = event.schedulerVersion || 'versão desconhecida';
+      cohorts[version] = cohorts[version] || { total: 0, delayed7: 0, independent7: 0, delayed30: 0, independent30: 0, seconds: 0, timed: 0 };
+      cohorts[version].total++;
+      if (event.activeSeconds != null && Number.isFinite(Number(event.activeSeconds)) && Number(event.activeSeconds) >= 0) {
+        cohorts[version].seconds += Number(event.activeSeconds);
+        cohorts[version].timed++;
+      }
+    });
+    delayed7.forEach((event) => {
+      const version = event.schedulerVersion || 'versão desconhecida';
+      cohorts[version] = cohorts[version] || { total: 0, delayed7: 0, independent7: 0, delayed30: 0, independent30: 0, seconds: 0, timed: 0 };
+      cohorts[version].delayed7++;
+      if (event.outcome === 'independent') cohorts[version].independent7++;
+    });
+    delayed30.forEach((event) => {
+      const version = event.schedulerVersion || 'versão desconhecida';
+      cohorts[version] = cohorts[version] || { total: 0, delayed7: 0, independent7: 0, delayed30: 0, independent30: 0, seconds: 0, timed: 0 };
+      cohorts[version].delayed30++;
+      if (event.outcome === 'independent') cohorts[version].independent30++;
+    });
+    const cohortRows = Object.keys(cohorts).sort().map((version) => {
+      const cohort = cohorts[version];
+      const minutes = cohort.timed ? `; ${Math.round(cohort.seconds / 60)} min informados em ${cohort.timed} tentativas` : '';
+      return `<li>${esc(version)}: ${cohort.total} tentativas; ${cohort.independent7}/${cohort.delayed7} independentes após ≥7 dias; ${cohort.independent30}/${cohort.delayed30} após ≥30 dias${minutes}</li>`;
+    }).join('');
+    const varied = events.filter((event) => event.representation === 'variant' || event.representation === 'novel').length;
+    const confidenceRows = [1, 2, 3].map((level) => {
+      const sample = events.filter((event) => event.confidence === level);
+      const independent = sample.filter((event) => event.outcome === 'independent').length;
+      return sample.length ? `<li>${['', 'Baixa', 'Média', 'Alta'][level]}: ${independent}/${sample.length} independentes</li>` : '';
+    }).filter(Boolean).join('');
+    const provisional = state.learningSkills.filter((skill) => skill.provisionalMastery).length;
+    return `<section class="section learning-evidence">
+      <h3>Sinais de aprendizagem</h3>
+      <div class="card">
+        <p>${events.length} tentativas registradas · ${count('independent')} sem ajuda · ${count('assisted')} com ajuda · ${count('fail')} falhas.</p>
+        <p>Outro problema: ${delayedIndependent7}/${delayed7.length} independentes após ≥7 dias; ${delayedIndependent30}/${delayed30.length} após ≥30 dias · ${varied} tentativas marcadas como variante/contexto novo · ${provisional} competências com domínio provisório.</p>
+        ${cohortRows ? `<p><strong>Por versão do agendador:</strong></p><ul>${cohortRows}</ul>` : ''}
+        ${confidenceRows ? `<p><strong>Confiança opcional:</strong></p><ul>${confidenceRows}</ul>` : ''}
+        <p class="field-help">${events.length < 20 ? 'Amostra baixa. Estes registros descrevem atividade e respostas; não demonstram efeito causal nem domínio geral.' : 'Tendências descritivas do seu histórico; não demonstram efeito causal nem domínio geral.'} O tempo é opcional e informado pelo usuário; o app não cronometra revisão.</p>
+      </div>
+    </section>`;
+  }
+
   function reviewScreen() {
     const tab = state.ui.reviewTab;
-    // reviewTodayHtml() varre todas as listas duas vezes: só precisa rodar
-    // quando a aba Hoje está visível. Nas outras, a fila memoizada dá a contagem.
+    // A aba Hoje monta um plano global por exercício; as demais só calculam
+    // os contadores selecionados e adiados.
     const today = tab === 'today' ? reviewTodayHtml() : null;
-    const dueCount = today ? today.dueCount : SC.reviewQueue(state).length;
+    const plan = today ? today.plan : SC.reviewPlan(state);
+    const dueCount = today ? today.dueCount : plan.selected.length;
     const activeQuestions = state.questionBank.filter((q) => !q.retired).length;
     const body = tab === 'lists' ? reviewListsHtml() : tab === 'questions' ? reviewQuestionsHtml() : today.html;
     const stat = (num, label, due) => `
@@ -389,6 +496,8 @@
       ${screenHeader('Revisão', 'Listas de exercícios e questões voltam em ciclo; toda vez você diz como foi.', button('Adicionar lista', 'plus', 'modal', { modal: 'exerciseList' }))}
       <div class="review-stats-row">
         ${stat(dueCount, 'Para revisar hoje', dueCount > 0)}
+        ${stat(`~${plan.selectedMinutes}`, 'Minutos estimados')}
+        ${stat(plan.deferred.length + plan.listDeferredCount, 'Adiadas', plan.deferred.length + plan.listDeferredCount > 0)}
         ${stat(state.exerciseLists.length, 'Listas no ciclo')}
         ${stat(activeQuestions, 'Questões no banco')}
       </div>
@@ -398,6 +507,7 @@
         { key: 'questions', label: 'Questões', count: activeQuestions },
       ])}
       ${body}
+      ${learningEvidenceHtml()}
     </div>`;
   }
 
@@ -406,24 +516,101 @@
   // ---------- SIMULADOS ----------
   function mockScreen() {
     const exams = state.mockExams.slice().sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    const activeSession = state.activeMockSession;
+    const clockText = (seconds) => [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60]
+      .map((n) => String(n).padStart(2, '0')).join(':');
+    const remainingSeconds = activeSession ? Math.max(0, activeSession.durationMinutes * 60 - SC.mockElapsedSeconds(activeSession)) : 0;
+    const active = activeSession ? `<section class="card active-mock-session">
+      <h3>${activeSession.status === 'ready' ? 'Prova encerrada · falta registrar os resultados' : 'Prova cronometrada em andamento'}</h3>
+      <p>${esc(activeSession.name)} · ${esc(activeSession.examType || 'Prova sem identificação')} · ${esc(activeSession.phase || 'Fase não informada')}</p>
+      ${activeSession.status !== 'ready' ? `<p class="field-help">Tempo restante</p><p class="mock-clock" data-mock-clock data-duration="${activeSession.durationMinutes}">${remainingSeconds ? clockText(remainingSeconds) : 'Tempo encerrado'}</p>
+      <p class="field-help">${activeSession.interrupted ? 'Sessão interrompida e pausada. Retome quando estiver pronto.' : activeSession.status === 'paused' ? 'Cronômetro pausado.' : 'O cronômetro é local a este aparelho e pausa quando a página fica oculta.'}</p>` : ''}
+      <div class="plan-actions">
+        ${activeSession.status === 'running' ? '<button type="button" class="btn-secondary-block" data-action="pause-mock">Pausar</button>' : activeSession.status === 'paused' ? '<button type="button" class="btn-secondary-block" data-action="resume-mock">Retomar cronômetro</button>' : ''}
+        ${activeSession.status === 'ready' ? `<button type="button" class="btn btn-primary" data-action="modal" data-modal="mock" data-session-id="${esc(activeSession.id)}">Registrar resultados</button>` : '<button type="button" class="btn-secondary-block" data-action="finish-mock">Finalizar e registrar resultados</button>'}
+      </div>
+    </section>` : '';
     const pct = (c, t) => (t ? Math.round((100 * c) / t) : 0);
-    const total = (e) => pct(e.rows.reduce((s, r) => s + r.correct, 0), e.rows.reduce((s, r) => s + r.total, 0));
+    const rowsOf = (e) => Array.isArray(e.rows) ? e.rows : [];
+    const total = (e) => pct(rowsOf(e).reduce((s, r) => s + (+r.correct || 0), 0), rowsOf(e).reduce((s, r) => s + (+r.total || 0), 0));
+    const comparable = (a, b) => {
+      const norm = (v) => String(v || '').trim().toLocaleLowerCase('pt-BR');
+      const scope = (e) => rowsOf(e).map((r) => norm(r.subject)).sort().join('|');
+      const yearA = Number(a.sourceYear), yearB = Number(b.sourceYear);
+      const yearValid = (year) => Number.isInteger(year) && year >= 1900 && year <= 2100;
+      return !!(a.examType && a.phase && yearValid(yearA) && b.examType && b.phase && yearValid(yearB)
+        && norm(a.examType) === norm(b.examType) && norm(a.phase) === norm(b.phase)
+        && yearA === yearB
+        && scope(a) && scope(a) === scope(b));
+    };
     const list = exams.length === 0
-      ? emptyState('target', 'Nenhum simulado ainda', 'Faça uma prova completa e cronometrada (use as provas recentes do ITA) a cada 2–3 semanas e registre o acerto por matéria.', button('Registrar simulado', 'plus', 'modal', { modal: 'mock' }))
+      ? emptyState('target', 'Nenhum simulado ainda', 'Registre a prova, fase, matérias e acertos. O tempo é opcional e pode ser anotado depois da prova.', button('Registrar simulado', 'plus', 'modal', { modal: 'mock' }))
       : cardList(exams.map((e, i) => {
-        const d = exams[i + 1] ? total(e) - total(exams[i + 1]) : null;
+        const previous = exams.slice(i + 1).find((x) => comparable(e, x));
+        const d = previous ? total(e) - total(previous) : null;
+        const unknown = !previous && exams.slice(i + 1).length > 0;
         return logCard({
           main: cardMain({
-            meta: [`<span class="error-badge error-badge-violet">${total(e)}%</span>`, d === null ? '' : `<span class="log-card-subject">${d >= 0 ? '+' : ''}${d} pp vs. anterior</span>`],
+            meta: [`<span class="error-badge error-badge-violet">${total(e)}%</span>`, d === null ? (unknown ? '<span class="log-card-subject">comparabilidade desconhecida</span>' : '') : `<span class="log-card-subject">${d >= 0 ? '+' : ''}${d} pp vs. ${esc(previous.name)}</span>`],
             title: e.name,
-            detail: [e.date].concat(e.rows.map((r) => `${r.subject} ${pct(r.correct, r.total)}%`)).concat(e.minutes ? [e.minutes + ' min'] : []).join(' · '),
+            detail: [e.date, e.examType, e.phase, e.sourceYear ? `prova ${e.sourceYear}` : '']
+              .concat(rowsOf(e).map((r) => `${r.subject} ${pct(r.correct, r.total)}% (${r.correct}/${r.total})${Array.isArray(r.missedTopics) && r.missedTopics.length ? ` · revisar: ${r.missedTopics.join(', ')}` : ''}`))
+              .concat(e.minutes ? [e.minutes + ' min'] : []).filter(Boolean).join(' · '),
           }),
           actions: [chip('Excluir', 'trash', 'remove', { col: 'mockExams', id: e.id, confirm: 'Excluir este simulado?' }, 'danger')],
         });
       }));
     return `<div class="screen">
-      ${screenHeader('Simulados', 'A régua: prova completa, cronometrada, comparada com o simulado anterior.', button('Registrar simulado', 'plus', 'modal', { modal: 'mock' }))}
+      ${screenHeader('Simulados', 'Registre prova, ano, fase, escopo e resultados. Só registros identificados com o mesmo ano e cobertura são comparados.',
+        button('Registrar simulado', 'plus', 'modal', { modal: 'mock' })
+        + (activeSession ? '' : button('Iniciar cronometrada', 'clock', 'modal', { modal: 'mockStart' }, 'card-outline')))}
+      ${active}
       ${list}
+    </div>`;
+  }
+
+  // ---------- METAS / OBJETIVOS ----------
+  function goalCard(goal) {
+    const target = Number(goal.targetValue);
+    const current = Number(goal.currentValue) || 0;
+    const measurable = Number.isFinite(target) && target > 0;
+    const percent = measurable ? Math.max(0, Math.min(100, Math.round((current / target) * 100))) : null;
+    const dueDate = goal.targetDate && /^\d{4}-\d{2}-\d{2}$/.test(goal.targetDate)
+      ? (() => { const [y, m, d] = goal.targetDate.split('-').map(Number); return new Date(y, m - 1, d).getTime(); })() : 0;
+    const daysLeft = dueDate ? SC.calendarDayDiff(dueDate, Date.now()) : null;
+    const dueLabel = !dueDate ? '' : daysLeft < 0 ? `Atrasada ${Math.abs(daysLeft)} ${Math.abs(daysLeft) === 1 ? 'dia' : 'dias'}`
+      : daysLeft === 0 ? 'Prazo hoje' : `Prazo em ${daysLeft} ${daysLeft === 1 ? 'dia' : 'dias'}`;
+    const status = goal.status || 'active';
+    const progress = measurable ? `
+      <div class="goal-progress-label"><span>${esc(current)} / ${esc(target)}${goal.unit ? ` ${esc(goal.unit)}` : ''}</span><strong>${percent}%</strong></div>
+      <div class="progress-track" role="progressbar" aria-label="Progresso: ${esc(goal.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><div class="progress-fill" style="width:${percent}%"></div></div>`
+      : '';
+    const actions = status === 'completed'
+      ? `<button type="button" class="btn-chip" data-action="patch" data-col="goals" data-id="${esc(goal.id)}" data-set='{"status":"active","completedAt":null}'>Reabrir</button>`
+      : `${status === 'active' ? `<button type="button" class="btn-chip" data-action="complete-goal" data-id="${esc(goal.id)}">Concluir</button><button type="button" class="btn-chip" data-action="patch" data-col="goals" data-id="${esc(goal.id)}" data-set='{"status":"paused"}'>Pausar</button>`
+        : `<button type="button" class="btn-chip" data-action="patch" data-col="goals" data-id="${esc(goal.id)}" data-set='{"status":"active"}'>Retomar</button>`}
+        <button type="button" class="btn-chip" data-action="modal" data-modal="goal" data-id="${esc(goal.id)}">Editar</button>
+        <button type="button" class="btn-chip btn-chip-danger" data-action="remove" data-col="goals" data-id="${esc(goal.id)}" data-confirm="Excluir esta meta e seu progresso?">Excluir</button>`;
+    return `<article class="card goal-card goal-${esc(status)}">
+      <div class="goal-card-head"><div><h3>${esc(goal.title)}</h3>${goal.subject ? `<span class="log-card-subject">${esc(goal.subject)}</span>` : ''}${dueLabel ? `<span class="goal-deadline${daysLeft < 0 && status === 'active' ? ' is-overdue' : ''}">${esc(dueLabel)}${dueDate ? ` · ${formatDate(dueDate)}` : ''}</span>` : ''}</div><span class="goal-status">${status === 'completed' ? 'Concluída' : status === 'paused' ? 'Pausada' : 'Em andamento'}</span></div>
+      ${goal.description ? `<p>${esc(goal.description)}</p>` : ''}${progress}
+      <div class="goal-actions">${actions}</div>
+    </article>`;
+  }
+
+  function goalsScreen() {
+    const active = (state.goals || []).filter((goal) => (goal.status || 'active') === 'active');
+    const paused = (state.goals || []).filter((goal) => goal.status === 'paused');
+    const completed = (state.goals || []).filter((goal) => goal.status === 'completed');
+    const byDeadline = (a, b) => String(a.targetDate || '9999-12-31').localeCompare(String(b.targetDate || '9999-12-31'));
+    active.sort(byDeadline); paused.sort(byDeadline); completed.sort((a, b) => (b.completedAt || 0) - (a.completedAt || 0));
+    return `<div class="screen">
+      ${screenHeader('Metas e objetivos', 'Defina um resultado, um prazo e acompanhe seu progresso.', button('Nova meta', 'plus', 'modal', { modal: 'goal' }))}
+      <aside class="goal-parkinson" role="note"><strong>Lembrete — Lei de Parkinson:</strong> o trabalho pode ocupar todo o prazo disponível. Escolha um limite realista e suficiente; encurtá-lo demais pode prejudicar a qualidade.</aside>
+      ${active.length ? `<section class="section"><div class="section-header"><h3>Em andamento (${active.length})</h3></div><div class="goal-list">${active.map(goalCard).join('')}</div></section>`
+        : emptyState('target', 'Nenhuma meta em andamento', 'Crie uma meta de estudo, defina um prazo ou acompanhe um objetivo mensurável.', button('Criar primeira meta', 'plus', 'modal', { modal: 'goal' }))}
+      ${paused.length ? `<section class="section"><div class="section-header"><h3>Pausadas (${paused.length})</h3></div><div class="goal-list">${paused.map(goalCard).join('')}</div></section>` : ''}
+      ${completed.length ? `<section class="section"><details class="goal-completed"><summary>Concluídas (${completed.length})</summary><div class="goal-list">${completed.map(goalCard).join('')}</div></details></section>` : ''}
     </div>`;
   }
 
@@ -431,6 +618,7 @@
   SC.screens['study-log'] = { label: 'Study Log', icon: 'bookMarked', render: studyLogScreen };
   SC.screens['question-review'] = { label: 'Revisão', icon: 'repeat', render: reviewScreen };
   SC.screens.mocks = { label: 'Simulados', icon: 'target', render: mockScreen };
+  SC.screens.goals = { label: 'Metas', icon: 'checkCircle', render: goalsScreen };
 
   Object.assign(SC, { plural, STUDY_CATEGORIES, CATEGORY_LABEL, CATEGORY_ICON, scoreText, studyLogCard, pendingReviewCards });
 })();

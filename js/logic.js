@@ -14,27 +14,28 @@
 
   // ---------- STUDY CYCLE ----------
 
-  // Divide as horas semanais pelo método do "maior resto": cada matéria
-  // leva o piso da sua fatia exata e as horas que sobram vão, uma a uma,
-  // para quem tem o maior resto — assim a soma bate sempre com o total.
-  // Quem ficar abaixo do mínimo configurado sobe até o mínimo (o total
-  // pode passar um pouco das horas semanais; é de propósito).
+  // Reserva o mínimo por matéria e divide o restante pelo maior resto.
+  // Se dados antigos deixarem os mínimos acima do orçamento, distribui o
+  // orçamento inteiro por peso e getDerived sinaliza que o mínimo não cabe.
   function calculateAllocations(subjects, settings) {
-    const weight = (s) => s.difficulty + s.content + s.importance;
-    const totalWeight = subjects.reduce((sum, s) => sum + weight(s), 0);
-
-    if (totalWeight <= 0) {
-      return subjects.map((s) => Object.assign({}, s, { allocated: settings.minHoursPerSubject }));
-    }
-
-    const shares = subjects.map((s) => {
-      const exact = settings.weeklyHours * (weight(s) / totalWeight);
+    if (!subjects.length) return [];
+    const budget = Math.max(0, Math.round(Number(settings.weeklyHours) || 0));
+    const minimum = Math.max(0, Math.round(Number(settings.minHoursPerSubject) || 0));
+    const minimumFits = minimum * subjects.length <= budget;
+    const base = minimumFits ? minimum : 0;
+    const distributable = Math.max(0, budget - base * subjects.length);
+    const weight = (s) => Math.max(0, Number(s.difficulty) || 0) + Math.max(0, Number(s.content) || 0) + Math.max(0, Number(s.importance) || 0);
+    const weights = subjects.map(weight);
+    const rawWeightTotal = weights.reduce((sum, n) => sum + n, 0);
+    const totalWeight = rawWeightTotal || subjects.length;
+    const shares = subjects.map((s, i) => {
+      const exact = distributable * ((rawWeightTotal ? weights[i] : 1) / totalWeight);
       const floor = Math.floor(exact);
       return { subject: s, floor, remainder: exact - floor };
     });
 
     const flooredTotal = shares.reduce((sum, sh) => sum + sh.floor, 0);
-    const leftover = Math.max(0, Math.round(settings.weeklyHours) - flooredTotal);
+    const leftover = Math.max(0, distributable - flooredTotal);
     const bumpSet = new Set(
       shares.map((sh, i) => i)
         .sort((a, b) => shares[b].remainder - shares[a].remainder)
@@ -42,8 +43,7 @@
     );
 
     return shares.map((sh, i) => {
-      const natural = sh.floor + (bumpSet.has(i) ? 1 : 0);
-      return Object.assign({}, sh.subject, { allocated: Math.max(natural, settings.minHoursPerSubject) });
+      return Object.assign({}, sh.subject, { allocated: base + sh.floor + (bumpSet.has(i) ? 1 : 0) });
     });
   }
 
@@ -132,12 +132,16 @@
     const allocatedSubjects = calculateAllocations(activeSubjects, state.settings);
     const sequence = generateSequence(allocatedSubjects, state.settings, state.currentBlock);
     const totalAllocated = allocatedSubjects.reduce((sum, s) => sum + s.allocated, 0);
+    const minimumFitsBudget = activeSubjects.length * Math.max(0, Number(state.settings.minHoursPerSubject) || 0)
+      <= Math.max(0, Number(state.settings.weeklyHours) || 0);
     const totalCompleted = activeSubjects.reduce((sum, s) => sum + s.completedHours, 0);
     return {
       allocatedSubjects,
       pausedCount: state.subjects.length - activeSubjects.length,
       sequence,
       totalAllocated,
+      plannedHours: Math.max(0, Number(state.settings.weeklyHours) || 0),
+      minimumFitsBudget,
       totalCompleted,
       overallProgress: totalAllocated > 0 ? Math.min(100, Math.round((totalCompleted / totalAllocated) * 100)) : 0,
       isCycleComplete: totalAllocated > 0 && totalCompleted >= totalAllocated,
@@ -204,23 +208,25 @@
   }
 
   // Aplica uma nota a um item de revisão (tópico OU questão) e agenda a próxima.
-  function review(item, quality, historyExtra) {
+  function review(item, quality, historyExtra, now) {
     const step = sm2Step(item.n || 0, item.EF || 2.5, item.intervalDays || 1, quality);
-    const now = Date.now();
+    now = Number.isFinite(now) ? now : Date.now();
     return Object.assign({}, item, {
       n: step.n,
       EF: step.EF,
       intervalDays: step.intervalDays,
       lastReviewedAt: now,
-      nextReviewAt: now + step.intervalDays * MS_PER_DAY,
+      nextReviewAt: addCalendarDays(now, step.intervalDays),
       history: (item.history || []).concat([Object.assign({ at: now, quality, intervalDays: step.intervalDays }, historyExtra)]),
     });
   }
 
   // Refazer questão: 'wrong' | 'hard' | 'easy'.
-  function applyQuestionRedo(q, result) {
-    const next = review(q, REDO_QUALITY[result], { result });
-    next.retired = next.n >= GRADUATE_AFTER_N;
+  function applyQuestionRedo(q, result, now, attemptMeta) {
+    const next = review(q, REDO_QUALITY[result], Object.assign({ result }, attemptMeta || {}), now);
+    // Uma competência vinculada permanece reativável pela sua própria agenda;
+    // aposentar um único item esconderia as variantes do grupo.
+    next.retired = q.skillId ? false : next.n >= GRADUATE_AFTER_N;
     return next;
   }
 
@@ -237,6 +243,22 @@
   const dailyLimit = (list) => Math.max(1, parseInt(list.dailyLimit, 10) || SESSION_MAX);
   const startOfDay = (ms) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
   const startOfTomorrow = (ms) => { const d = new Date(ms); d.setHours(24, 0, 0, 0); return d.getTime(); };
+  function addCalendarDays(ms, days) {
+    const d = new Date(ms);
+    d.setDate(d.getDate() + Math.max(0, Math.round(Number(days) || 0)));
+    return d.getTime();
+  }
+  function localDateValue(date) {
+    const d = date || new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  function mockElapsedSeconds(session, now) {
+    if (!session) return 0;
+    const base = Math.max(0, Number(session.elapsedSeconds) || 0);
+    const running = session.status === 'running' && Number.isFinite(Number(session.runningSince))
+      ? Math.max(0, ((Number.isFinite(now) ? now : Date.now()) - Number(session.runningSince)) / 1000) : 0;
+    return Math.floor(base + running);
+  }
 
   const keyNum = (k) => parseInt(k, 10);
   const keyLetter = (k) => (String(k).match(/[a-z]+$/i) || [''])[0].toLowerCase();
@@ -432,28 +454,48 @@
     const inScope = new Set(scope);
     Object.keys(all0).forEach((k) => { if (inScope.has(k)) items[k] = all0[k]; });
     const keys = Object.keys(items);
-    const first = keys.length === 0;           // nunca revisada
-    const due = keys.filter((k) => items[k].nextReviewAt <= now);
+    const skillForKey = (k) => {
+      const id = list.skillMap && list.skillMap[k];
+      return id && SC.state && SC.state.learningSkills
+        ? SC.state.learningSkills.find((skill) => skill.id === id) : null;
+    };
+    const nextAt = (k) => {
+      const skill = skillForKey(k);
+      return skill && skill.schedulerVersion === SC.PILOT_VERSION ? (skill.nextReviewAt || 0)
+        : (items[k] ? items[k].nextReviewAt : 0);
+    };
+    const first = keys.length === 0 && !scope.some((k) => skillForKey(k));
+    const due = scope.filter((k) => {
+      const skill = skillForKey(k);
+      if (!items[k] && !skill) return false;
+      return nextAt(k) <= now;
+    });
     // exercícios cadastrados que nunca foram feitos (inclui os adicionados depois)
-    const untouched = scope.filter((k) => !items[k]);
-    const prio = (k) => (items[k] ? (items[k].n === 0 ? 0 : 1) : 2);
+    const untouched = scope.filter((k) => !items[k] && !skillForKey(k));
+    const failed = (k) => {
+      const skill = skillForKey(k);
+      return skill && skill.schedulerVersion === SC.PILOT_VERSION ? skill.lastOutcome === 'fail'
+        : !!items[k] && items[k].n === 0;
+    };
+    const prio = (k) => failed(k) ? 0 : (items[k] || skillForKey(k) ? 1 : 2);
     const all = due.concat(untouched).sort((a, b) => (prio(a) - prio(b))
-      || ((items[a] ? items[a].nextReviewAt : 0) - (items[b] ? items[b].nextReviewAt : 0)) || compareKeys(a, b));
+      || (nextAt(a) - nextAt(b)) || compareKeys(a, b));
     // Nada vencido (abriu antes da hora): adianta os que vencem primeiro.
     const early = !first && all.length === 0;
-    if (early) keys.sort((a, b) => items[a].nextReviewAt - items[b].nextReviewAt || compareKeys(a, b)).forEach((k) => all.push(k));
-    const lapsed = all.filter((k) => items[k] && items[k].n === 0 && items[k].nextReviewAt <= now);
-    // Na 1ª vez faz tudo; depois, respeita o limite diário da lista (o que já foi
-    // revisado hoje conta). Aberta antes da hora (early), mostra até o limite.
+    if (early) keys.sort((a, b) => nextAt(a) - nextAt(b) || compareKeys(a, b)).forEach((k) => all.push(k));
+    const lapsed = all.filter((k) => failed(k) && nextAt(k) <= now);
+    // O limite da lista também vale na primeira revisão. O que foi revisado
+    // hoje consome o mesmo teto; expand é a escolha deliberada de continuar tudo.
     // A seleção segue a prioridade (errados primeiro), mas a exibição fica em ordem
     // numérica e, dentro do mesmo número, alfabética: 1, 1a, 2c, 11b, 11c, 26e…
     const limit = dailyLimit(list);
     const t0 = startOfDay(now);
-    const doneToday = keys.filter((k) => (items[k].lastReviewedAt || 0) >= t0).length;
+    const doneToday = keys.filter((k) => items[k] && (items[k].lastReviewedAt || 0) >= t0).length;
     const quota = Math.max(0, limit - doneToday);
-    const pick = (expand || first) ? all : (early ? all.slice(0, limit) : all.slice(0, quota));
+    const pick = expand ? all : all.slice(0, quota);
     const today = pick.slice().sort(compareKeys);
-    return { first, early, scope, all, lapsed, today, items, limit, doneToday, quota };
+    return { first, early, scope, all, lapsed, today, items, limit, doneToday, quota,
+      nextReviewAt: (k) => nextAt(k), skillForKey };
   }
 
   // Rótulo do exercício: "23a" fica "23a"; o resto do 23 vira "23 (restante)".
@@ -486,7 +528,7 @@
   }
 
   function applyListSession(list, session) {
-    const now = Date.now();
+    const now = Number.isFinite(session.now) ? session.now : Date.now();
     const pace = paceOf(list, session.globalPace);
     const items = Object.assign({}, listItems(list, session.globalPace));
     const wrong = session.wrong.slice();
@@ -521,7 +563,7 @@
       load[days] = (load[days] || 0) + 1;
       items[k] = {
         n: step.n, EF: step.EF, intervalDays: days,
-        lastReviewedAt: now, nextReviewAt: now + days * MS_PER_DAY,
+        lastReviewedAt: now, nextReviewAt: addCalendarDays(now, days),
         lapses: (it.lapses || 0) + (isWrong ? 1 : 0),
         history: (it.history || []).concat([{ at: now, result: isWrong ? 'wrong' : hard ? 'hard' : 'easy', quality: isWrong ? 1 : hard ? 3 : 5, intervalDays: days }]),
       };
@@ -551,13 +593,13 @@
     if (!scope.length) return 0; // lista sem exercícios: nada a revisar (0 = sem data)
     const items = listItems(list, globalPace);
     const inScope = new Set(scope);
-    const keys = Object.keys(items).filter((k) => inScope.has(k));
-    if (!keys.length) return list.nextReviewAt || now; // nunca revisada
     const d = listDue(list, now, false, globalPace);
+    const keys = scope.filter((k) => inScope.has(k) && (d.items[k] || d.skillForKey(k)));
+    if (!keys.length) return list.nextReviewAt || now; // nunca revisada
     // Tem coisa vencida/nunca feita, mas o limite de hoje já foi usado: só amanhã.
     if (d.all.length && !d.early && !d.today.length) return startOfTomorrow(now);
-    if (d.all.some((k) => !d.items[k])) return now; // ainda há exercício nunca feito
-    return Math.min.apply(null, keys.map((k) => items[k].nextReviewAt));
+    if (d.all.some((k) => !d.items[k] && !d.skillForKey(k))) return now; // ainda há exercício nunca feito
+    return Math.min.apply(null, keys.map((k) => d.nextReviewAt(k)));
   }
 
   // ---------- GABARITO POR EXERCÍCIO ----------
@@ -606,19 +648,107 @@
     return result;
   }
 
+  // Monta a carga de hoje por unidade real (cada exercício de uma lista ou
+  // questão individual). A lista nunca conta como um único exercício.
+  function reviewPlan(state, now, continueAll) {
+    now = now || Date.now();
+    const unitMinutes = Math.max(1, parseInt(state.settings.reviewMinutesPerItem, 10) || 3);
+    const availableSetting = parseInt(state.settings.dailyAvailableMinutes, 10);
+    const reserveSetting = parseInt(state.settings.dailyContentMinutes, 10);
+    const dailyAvailableMinutes = Number.isFinite(availableSetting) ? Math.max(0, availableSetting) : 120;
+    const contentReserveMinutes = Number.isFinite(reserveSetting) ? Math.max(0, reserveSetting) : 60;
+    const reviewCapMinutes = Math.max(1, parseInt(state.settings.dailyReviewMinutes, 10) || 30);
+    const budgetMinutes = Math.min(reviewCapMinutes, Math.max(0, dailyAvailableMinutes - contentReserveMinutes));
+    const candidates = [];
+    const skillBuckets = {};
+    let listDeferredCount = 0;
+    const addCandidate = (candidate) => {
+      if (candidate.skillId) {
+        (skillBuckets[candidate.skillId] || (skillBuckets[candidate.skillId] = [])).push(candidate);
+      } else candidates.push(candidate);
+    };
+    state.exerciseLists.forEach((list) => {
+      const d = listDue(list, now, false, state.settings.listPace);
+      const eligible = d.all.filter((key) => !d.items[key] || d.nextReviewAt(key) <= now);
+      const allowed = continueAll ? eligible : eligible.slice(0, d.quota);
+      if (!continueAll) listDeferredCount += Math.max(0, eligible.length - allowed.length);
+      allowed.forEach((key) => {
+        const item = d.items[key];
+        const skillId = list.skillMap && list.skillMap[key];
+        const skill = skillId && state.learningSkills.find((x) => x.id === skillId);
+        if (skill && skill.schedulerVersion === (SC.PILOT_VERSION || 'competency-pilot-1')
+          && skill.nextReviewAt > now) return;
+        addCandidate({ kind: 'list', id: list.id, key, skillId, subject: list.subject || '',
+          nextReviewAt: skill ? skill.nextReviewAt : (item ? item.nextReviewAt : 0),
+          failed: skill ? skill.lastOutcome === 'fail' : !!item && item.n === 0,
+          minutes: unitMinutes, label: list.name, ref: `${list.id}:${key}`,
+          exerciseRef: { kind: 'list', id: list.id, key } });
+      });
+    });
+    state.questionBank.filter((q) => !q.retired).forEach((q) => {
+      const skill = q.skillId && state.learningSkills.find((x) => x.id === q.skillId);
+      const nextReviewAt = skill ? skill.nextReviewAt : q.nextReviewAt;
+      if (!nextReviewAt || nextReviewAt > now) return;
+      const last = (q.history || []).slice(-1)[0];
+      addCandidate({ kind: 'question', id: q.id, skillId: q.skillId, subject: q.subject || '', nextReviewAt,
+        failed: skill ? skill.lastOutcome === 'fail' : !!last && (last.quality < 3 || last.result === 'wrong'), minutes: unitMinutes,
+        label: q.topic || q.statementText || 'Questão', ref: q.id,
+        exerciseRef: { kind: 'question', id: q.id } });
+    });
+    Object.keys(skillBuckets).forEach((skillId) => {
+      const variants = skillBuckets[skillId];
+      const skill = state.learningSkills.find((x) => x.id === skillId);
+      if (skill && skill.nextReviewAt > now) return;
+      const events = (state.learningEvents || []).filter((x) => x.skillId === skillId)
+        .sort((a, b) => b.attemptedAt - a.attemptedAt);
+      const lastRef = events[0] && events[0].exerciseRef;
+      const refKey = (ref) => ref ? `${ref.kind || ''}:${ref.id || ''}:${ref.key || ''}` : '';
+      variants.sort((a, b) => Number(refKey(a.exerciseRef) === refKey(lastRef)) - Number(refKey(b.exerciseRef) === refKey(lastRef)));
+      const chosen = variants[0];
+      candidates.push(Object.assign({}, chosen, {
+        nextReviewAt: skill ? skill.nextReviewAt : chosen.nextReviewAt,
+        failed: skill ? skill.lastOutcome === 'fail' : chosen.failed,
+      }));
+    });
+    candidates.sort((a, b) => Number(b.failed) - Number(a.failed) || a.nextReviewAt - b.nextReviewAt);
+    const ordered = interleaveBySubject(candidates);
+    const selected = [];
+    const deferred = [];
+    let minutes = 0;
+    ordered.forEach((item) => {
+      if (continueAll || minutes + item.minutes <= budgetMinutes) {
+        selected.push(item);
+        minutes += item.minutes;
+      } else deferred.push(item);
+    });
+    return { selected, deferred, listDeferredCount,
+      totalCandidates: candidates.length + listDeferredCount, selectedMinutes: minutes,
+      budgetMinutes, reviewCapMinutes, dailyAvailableMinutes, contentReserveMinutes,
+      estimatedMinutes: candidates.length * unitMinutes, unitMinutes, continueAll: !!continueAll };
+  }
+
   // Quantas listas e questões de UMA matéria estão vencidas agora. Mesma regra
   // da aba Revisão > Hoje: vence quando nextReviewAt <= agora; questão
   // graduada (retired) não conta; lista nunca se aposenta.
   function pendingReviews(state, subject, now) {
     now = now || Date.now();
     const due = (x) => x.subject === subject && x.nextReviewAt && x.nextReviewAt <= now;
+    const seenSkills = new Set();
+    const questions = state.questionBank.filter((q) => {
+      if (q.retired || q.subject !== subject) return false;
+      const skill = q.skillId && state.learningSkills.find((x) => x.id === q.skillId);
+      if (!skill) return due(q);
+      if (seenSkills.has(skill.id)) return false;
+      seenSkills.add(skill.id);
+      return !!skill.nextReviewAt && skill.nextReviewAt <= now;
+    }).length;
     return {
       lists: state.exerciseLists.filter((l) => {
         if (l.subject !== subject) return false;
         const at = listNextAt(l, now, state.settings.listPace); // antes calculado duas vezes por lista
         return at && at <= now;
       }).length,
-      questions: state.questionBank.filter((q) => !q.retired && due(q)).length,
+      questions,
     };
   }
 
@@ -633,13 +763,16 @@
     const tick = Math.floor(now / 1000);
     if (queueCache && queueCache.tick === tick
       && queueCache.pace === state.settings.listPace
+      && queueCache.budget === state.settings.dailyReviewMinutes
+      && queueCache.dailyAvailable === state.settings.dailyAvailableMinutes
+      && queueCache.contentReserve === state.settings.dailyContentMinutes
+      && queueCache.unitMinutes === state.settings.reviewMinutesPerItem
       && queueCache.lists === state.exerciseLists
       && queueCache.questions === state.questionBank) return queueCache.queue;
-    const lists = state.exerciseLists.map((x) => ({ kind: 'list', id: x.id, subject: x.subject, nextReviewAt: listNextAt(x, now, state.settings.listPace) }));
-    const qs = state.questionBank.filter((q) => !q.retired).map((x) => ({ kind: 'question', id: x.id, subject: x.subject, nextReviewAt: x.nextReviewAt }));
-    const queue = interleaveBySubject(lists.concat(qs).filter((x) => x.nextReviewAt && x.nextReviewAt <= now)
-      .sort((a, b) => a.nextReviewAt - b.nextReviewAt));
-    queueCache = { tick, pace: state.settings.listPace, lists: state.exerciseLists, questions: state.questionBank, queue };
+    const queue = reviewPlan(state, now, false).selected;
+    queueCache = { tick, pace: state.settings.listPace, budget: state.settings.dailyReviewMinutes,
+      dailyAvailable: state.settings.dailyAvailableMinutes, contentReserve: state.settings.dailyContentMinutes,
+      unitMinutes: state.settings.reviewMinutesPerItem, lists: state.exerciseLists, questions: state.questionBank, queue };
     return queue;
   }
 
@@ -657,6 +790,6 @@
     LIST_PACES, paceOf,
     SESSION_MAX, dailyLimit, MAX_INTERVAL_DAYS, parseExerciseKeys, parseExerciseEntries, listScope, formatKeys, listItems, listDue, listNextAt, keyLabel, compareKeys,
     visibleAnswers, parseAnswers,
-    interleaveBySubject, reviewQueue, pendingReviews, calendarDayDiff, formatDate,
+    interleaveBySubject, reviewPlan, reviewQueue, pendingReviews, calendarDayDiff, formatDate, addCalendarDays, localDateValue, mockElapsedSeconds,
   });
 })();

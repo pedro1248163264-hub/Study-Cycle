@@ -64,9 +64,9 @@
     </div>`;
 
   // Cartão de lista. `main` é o miolo; `actions` a lista de botões.
-  const logCard = ({ cls = '', thumb, main, mainCls = 'log-card-main', actions = [] }) => `
+  const logCard = ({ cls = '', thumb, thumbAlt = '', main, mainCls = 'log-card-main', actions = [] }) => `
     <div class="log-card${cls ? ' ' + cls : ''}">
-      ${thumb ? `<img class="log-card-thumb" src="${thumb}" alt="">` : ''}
+      ${thumb ? `<img class="log-card-thumb" src="${thumb}" alt="${esc(thumbAlt)}">` : ''}
       <div class="${mainCls}">${main}</div>
       <div class="log-card-actions">${actions.join('')}</div>
     </div>`;
@@ -127,7 +127,7 @@
   function inputField({ name, label, value = '', placeholder = '', type = 'text', rows, bold, help, attrs = '', bare }) {
     const id = 'f-' + name;
     const control = rows
-      ? `<textarea id="${id}" name="${name}" class="textarea-input" rows="${rows}" placeholder="${esc(placeholder)}">${esc(value)}</textarea>`
+      ? `<textarea id="${id}" name="${name}" class="textarea-input" rows="${rows}" placeholder="${esc(placeholder)}" ${attrs}>${esc(value)}</textarea>`
       : `<input id="${id}" name="${name}" class="text-input${bold ? ' font-medium' : ''}" type="${type}" placeholder="${esc(placeholder)}" value="${esc(value)}" ${attrs}>`;
     const inner = `<label for="${id}">${esc(label)}</label>${control}${help ? `<p class="field-help">${esc(help)}</p>` : ''}`;
     return bare ? inner : `<div class="field">${inner}</div>`;
@@ -197,7 +197,7 @@
       <button type="button" class="${saveCls}" data-save disabled>${esc(save)}</button>
     </div>`;
 
-  const errorBox = (msg) => `<div class="error-box">${icon('alertCircle')}<p>${esc(msg)}</p></div>`;
+  const errorBox = (msg) => `<div class="error-box" role="alert" aria-live="assertive"><p>${esc(msg)}</p></div>`;
 
   // Lê todos os campos [name] do formulário (texto já aparado). Selects com
   // "Outra (digitar)" devolvem o texto digitado.
@@ -303,20 +303,24 @@
   // Modo fila: ao terminar uma revisão, abre a próxima vencida; sem pendência, avisa e fecha.
   // queueDone evita voltar a um item já aberto nesta rodada (ex.: fechar e continuar depois).
   function nextInQueue() {
-    // Listas e questões têm coleções e IDs independentes. A chave composta
-    // evita que uma colisão de ID faça um item da fila ser pulado.
-    const next = SC.reviewQueue(state).find((x) => !state.ui.queueDone.includes(`${x.kind}:${x.id}`));
-    if (!next) { render(); toast('Revisões de hoje concluídas ✔'); return; }
-    state.ui.queueDone.push(`${next.kind}:${next.id}`);
-    openModal(next.kind === 'list' ? 'listRedo' : 'redo', { id: next.id, queue: true });
+    const next = (state.ui.queuePlan || []).find((x) => !state.ui.queueDone.includes(`${x.kind}:${x.id}:${x.key || ''}`));
+    if (!next) { state.ui.queuePlan = []; render(); toast('Revisões selecionadas concluídas ✔'); return; }
+    state.ui.queueDone.push(`${next.kind}:${next.id}:${next.key || ''}`);
+    openModal(next.kind === 'list' ? 'listRedo' : 'redo', { id: next.id, key: next.key, queue: true });
   }
-  function startQueue() { state.ui.queueDone = []; nextInQueue(); }
+  function startQueue(continueAll) {
+    state.ui.queueDone = [];
+    state.ui.queuePlan = SC.reviewPlan(state, Date.now(), !!continueAll).selected;
+    nextInQueue();
+  }
 
   // Aviso curto na base da tela.
   function toast(msg) {
     let root = document.getElementById('toast-root');
     if (!root) { root = document.createElement('div'); root.id = 'toast-root'; document.body.appendChild(root); }
     clearTimeout(toast.t);
+    root.setAttribute('role', 'status');
+    root.setAttribute('aria-live', 'polite');
     root.innerHTML = `<div class="toast"><span>${esc(msg)}</span></div>`;
     toast.t = setTimeout(() => { root.innerHTML = ''; }, 6000);
   }
@@ -363,10 +367,14 @@
       if (!spec) {
         state.modal = null;
         root.innerHTML = '';
+        document.getElementById('screen').inert = false;
+        document.querySelector('.header').inert = false;
         if (lastFocused && lastFocused.isConnected) lastFocused.focus();
         lastFocused = null;
         return;
       }
+      document.getElementById('screen').inert = true;
+      document.querySelector('.header').inert = true;
       root.innerHTML = modalShell(spec.title, spec.body, spec.wide);
       if (spec.wire) spec.wire();
 

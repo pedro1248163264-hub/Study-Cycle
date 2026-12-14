@@ -81,20 +81,27 @@
         // NaN > localAt é false: sem esta checagem, uma resposta quebrada
         // faria o app empurrar os dados locais por cima da nuvem.
         if (!Number.isFinite(at)) throw new Error('A nuvem respondeu com uma data inválida; nada foi alterado.');
+        SC.validateRemoteData(row.data);
         remote = { data: row.data, at };
       }
       const localAt = state.lastModifiedAt || 0;
 
       if (remote && remote.at > localAt) {
-        // Nuvem mais nova: baixa e aplica.
-        applyData(remote.data);
-        state.lastModifiedAt = remote.at;
-        state.lastSyncedAt = Date.now();
-        saveState({ skipTouch: true, skipStatus: true });
-        state.sync.status = 'synced';
-        state.sync.direction = 'pulled';
-        SC.applyTheme();
-        SC.render();
+        const applyRemote = () => {
+          // Nuvem mais nova: baixa e aplica.
+          applyData(remote.data);
+          state.lastModifiedAt = remote.at;
+          state.lastSyncedAt = Date.now();
+          saveState({ skipTouch: true, skipStatus: true });
+          state.sync.status = 'synced';
+          state.sync.direction = 'pulled';
+          SC.applyTheme();
+          SC.render();
+        };
+        if ((Number(remote.data.schemaVersion) || 0) < 3) {
+          return SC.archiveData(remote.data, 'before-remote-migration').then(applyRemote);
+        }
+        applyRemote();
       } else {
         // Local mais novo (ou nada na nuvem): envia.
         const now = Date.now();

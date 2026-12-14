@@ -1,5 +1,50 @@
 # Changelog
 
+## [v34] — Metas, conteúdo reservado e registro de tópicos de simulados
+
+### Adicionado
+- Tela **Metas e objetivos**: criar e editar objetivos, acompanhar prazo e progresso numérico opcional, pausar/retomar/concluir/reabrir e ver concluídos. Inclui lembrete curto da Lei de Parkinson.
+- Metas são sincronizadas e incluídas em backups pelo schema 3; dados antigos migram com uma coleção vazia.
+- Configurações para tempo total diário e reserva para avançar conteúdo. O orçamento de revisão usa o menor entre o teto de revisão e o tempo restante após a reserva; reserva zero é válida.
+- Resultados de simulados podem guardar tópicos para revisar por matéria.
+
+### Alterado
+- Painéis de revisão explicam o orçamento efetivo e a reserva. Se nenhuma unidade couber, **Continuar tudo** segue disponível como escolha explícita para ignorar os limites.
+- Consulta ao gabarito/resolução continua registrada sem marcar ajuda. A classificação como “com ajuda” depende da escolha explícita do usuário.
+
+### Arquivos
+`js/store.js`, `js/logic.js`, `js/screens.js`, `js/modals.js`, `js/main.js`, `js/ui.js`, `css/styles.css`, `README.md`, `AUDITORIA_STUDY_CYCLE.md`.
+
+---
+
+## [v33] — Orçamento global, competências e proteção de dados
+
+### Adicionado
+- **Backup JSON** nas Configurações: exporta dados e imagens, valida a restauração e arquiva o estado local antes de substituir. Migrações aditivas de schema são arquivadas; tentativas antigas não são inventadas. Respostas remotas com estrutura inválida são rejeitadas antes de tocar no estado local.
+- **Recuperação de cópias locais** em Configurações: lista os arquivos automáticos do IndexedDB e restaura uma versão escolhida depois de arquivar o estado atual. Falha ao salvar a recuperação restaura também o estado anterior em memória.
+- **Orçamento global de Hoje** em minutos, estimativa configurável por unidade e contagem por exercício individual (inclusive na primeira sessão). A tela mostra selecionados, estimativa e adiados; “Continuar tudo” ignora os limites de forma explícita.
+- Registro append-only de tentativas com resultado `fail` / `assisted` / `independent`, representação do problema e indicação de gabarito/resolução consultados.
+- Abrir gabarito/resolução fica registrado como consulta, mas não é classificado automaticamente como ajuda: conferir depois de resolver pode continuar como tentativa independente. A classificação “com ajuda” é escolhida pela pessoa.
+- Tempo ativo pode ser informado manualmente por questão ou exercício individual da fila; não há cronômetro obrigatório e uma revisão de lista em lote não divide um tempo total entre itens.
+- Study Log mostra as dez sessões recentes e permite registrar progresso diretamente no fluxo “Próxima matéria”.
+- Competências explicitamente vinculáveis por questão ou exercício de lista. O piloto agenda por competência, alterna problemas do grupo e mostra domínio provisório após evidência variada em sessões espaçadas; vínculos não são inferidos pela matéria.
+- Datas de simulados locais e comparação apenas entre provas com mesma identificação, ano, fase e matérias cobertas. Provas antigas ou sem ano ficam como comparabilidade desconhecida.
+- Métricas tardias exibem numerador/denominador após 7 e 30 dias, separadas por versão do agendador e problema diferente.
+- Descrição alternativa para imagens de questão/resolução e anúncio de erros, confirmações e estado do diálogo para tecnologias assistivas.
+
+### Alterado
+- A alocação de horas respeita o orçamento semanal; o mínimo por matéria só é reservado quando cabe. Ciclo manual passa a se chamar “ciclo atual”.
+- Datas de repetição usam dias de calendário locais, incluindo viradas de horário de verão.
+- A fila Hoje deixa de contar uma lista como uma unidade; a revisão inicial também respeita limites.
+
+### Limitações de infraestrutura
+- A estratégia de conflito de sincronização não foi alterada: as RPCs e o schema de estado do servidor não estão neste repositório. O cliente rejeita payload inválido e arquiva migrações, mas isso não substitui controle de revisão concorrente no servidor.
+
+### Arquivos
+`js/store.js`, `js/logic.js`, `js/learning-model.js`, `js/ui.js`, `js/sync.js`, `js/screens.js`, `js/modals.js`, `js/main.js`, `index.html`, `sw.js`, `css/styles.css`, `README.md`, `CHANGELOG.md`.
+
+---
+
 ## [v32.4] — Avaliação da lista só pelos exercícios
 
 ### Removido
