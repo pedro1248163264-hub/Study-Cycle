@@ -337,7 +337,7 @@
             ${plan.selected.length || deferred ? `<div class="plan-actions">${plan.selected.length ? button('Começar revisões', 'repeat', 'start-queue') : ''}${deferred ? '<button type="button" class="btn-secondary-block" data-action="start-queue-all">Continuar tudo (ignorar limites)</button>' : ''}</div>` : ''}
           </div>`
           + (plan.selected.length ? cardList(plan.selected.map(queueItem)) : emptyState('clock', 'Nenhuma unidade cabe no orçamento de revisão', `${plan.totalCandidates} unidades vencidas permanecem para depois. Ajuste o tempo disponível e a reserva para conteúdo em Configurações ou escolha “Continuar tudo”.`))
-          + (deferred ? `<p class="field-help">${deferred} unidades aguardam. Elas continuam vencidas; o limite de hoje é ${plan.budgetMinutes} minutos.</p>` : ''),
+          + (deferred ? `<p class="field-help">${deferred} unidades aguardam. Elas continuam vencidas; o limite de hoje é ${plan.budgetMinutes} minutos.</p>` : '')),
     };
   }
 

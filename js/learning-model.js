@@ -80,12 +80,12 @@
 
   function applyCompetencyAttempt(skill, events, event) {
     const stage = Number.isInteger(skill.stage) ? skill.stage : -1;
-    let nextStage = stage, days = 1;
-    if (event.outcome === 'fail') { nextStage = -1; days = 1; }
-    else if (event.outcome === 'assisted') { nextStage = Math.max(-1, stage - 1); days = 2; }
+    let nextStage = stage, intervalDays = 1;
+    if (event.outcome === 'fail') { nextStage = -1; intervalDays = 1; }
+    else if (event.outcome === 'assisted') { nextStage = Math.max(-1, stage - 1); intervalDays = 2; }
     else {
       nextStage = Math.min(INTERVALS.length - 1, stage + 1);
-      days = INTERVALS[nextStage];
+      intervalDays = INTERVALS[nextStage];
     }
     const recent = events.filter((x) => x.skillId === skill.id && x.attemptedAt <= event.attemptedAt)
       .sort((a, b) => a.attemptedAt - b.attemptedAt);
@@ -98,7 +98,7 @@
     const spansWeek = times.length > 1 && Math.max.apply(null, times) - Math.min.apply(null, times) >= 7 * 86400000;
     const hasVariant = evidence.some((x) => x.representation === 'variant' || x.representation === 'novel');
     const provisionalMastery = refs.size >= 3 && days.size >= 3 && spansWeek && hasVariant;
-    return Object.assign({}, skill, { stage: nextStage, nextReviewAt: SC.addCalendarDays(event.attemptedAt, days),
+    return Object.assign({}, skill, { stage: nextStage, nextReviewAt: SC.addCalendarDays(event.attemptedAt, intervalDays),
       lastAttemptAt: event.attemptedAt, lastOutcome: event.outcome, provisionalMastery,
       schedulerVersion: PILOT_VERSION });
   }

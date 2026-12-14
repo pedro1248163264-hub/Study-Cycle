@@ -12,6 +12,9 @@
 - Painéis de revisão explicam o orçamento efetivo e a reserva. Se nenhuma unidade couber, **Continuar tudo** segue disponível como escolha explícita para ignorar os limites.
 - Consulta ao gabarito/resolução continua registrada sem marcar ajuda. A classificação como “com ajuda” depende da escolha explícita do usuário.
 
+### Corrigido
+- Erros de sintaxe em `screens.js` e `learning-model.js` impediam a primeira tela de renderizar; como os cliques só são liberados após essa etapa, o botão de sincronização também parecia inativo. Os dois erros foram corrigidos.
+
 ### Arquivos
 `js/store.js`, `js/logic.js`, `js/screens.js`, `js/modals.js`, `js/main.js`, `js/ui.js`, `css/styles.css`, `README.md`, `AUDITORIA_STUDY_CYCLE.md`.
 
