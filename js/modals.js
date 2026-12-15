@@ -736,9 +736,24 @@
           <div data-role="due"></div>
         </div>
 
-        ${selectField({ name: 'representation', label: 'Tipo de problema', value: m.representation || 'same', options: [['same', 'Mesmo enunciado'], ['variant', 'Variante'], ['novel', 'Contexto novo']] })}
         ${selectField({ name: 'confidence', label: 'Confiança (opcional)', value: m.confidence || '', options: [['', 'Prefiro não informar'], ['1', 'Baixa'], ['2', 'Média'], ['3', 'Alta']] })}
-        ${m.key ? inputField({ name: 'activeSeconds', label: 'Tempo ativo informado em segundos (opcional)', type: 'number', attrs: 'min="0" max="86400"', help: 'Informe só o tempo que levou para resolver, sem pausas.' }) : ''}
+        ${m.key ? `
+        <div class="field" data-role="active-timer">
+          <div class="field-label">Tempo para resolver <span class="field-optional">(opcional)</span></div>
+          <div class="active-timer">
+            <button type="button" class="active-timer-clock" data-role="timer-toggle" aria-pressed="false" aria-label="Iniciar cronômetro">
+              <span class="active-timer-icon" aria-hidden="true">${icon('clock', true)}</span>
+              <span class="active-timer-time" data-role="timer-display">00:00</span>
+            </button>
+            <div class="active-timer-actions">
+              <button type="button" class="btn-chip" data-role="timer-sub" data-sec="5">-5s</button>
+              <button type="button" class="btn-chip" data-role="timer-sub" data-sec="15">-15s</button>
+              <button type="button" class="btn-chip" data-role="timer-reset">Zerar</button>
+            </div>
+          </div>
+          <p class="field-help" data-role="timer-help">Clique no relógio para iniciar/pausar. Ao terminar, você pode tirar alguns segundos se perdeu tempo conferindo o gabarito.</p>
+          <input type="hidden" name="activeSeconds" value="">
+        </div>` : ''}
 
         <div class="redo-more gab-lookup">
           <div class="redo-label">Gabarito <span data-role="gab-count"></span></div>
@@ -803,10 +818,88 @@
         let expand = false;
         const cur = () => col.find('exerciseLists', l.id) || l; // versão mais nova (o gabarito é salvo na hora)
         const say = (el, text) => { el.textContent = text || ''; el.style.display = text ? '' : 'none'; };
-        const representation = q('[name="representation"]');
-        representation.addEventListener('change', () => { if (state.modal) state.modal.representation = representation.value; });
         const confidence = q('[name="confidence"]');
         confidence.addEventListener('change', () => { if (state.modal) state.modal.confidence = confidence.value; });
+
+        // Cronômetro opcional de tempo ativo (por exercício da fila).
+        const timerBox = q('[data-role="active-timer"]');
+        if (timerBox) {
+          const display = q('[data-role="timer-display"]');
+          const toggle = q('[data-role="timer-toggle"]');
+          const help = q('[data-role="timer-help"]');
+          const secondsInput = q('[name="activeSeconds"]');
+          let running = !!(state.modal && state.modal.activeTimerRunning);
+          let startedAt = Number(state.modal && state.modal.activeTimerStartedAt) || 0;
+          let accumulated = Number(state.modal && state.modal.activeTimerAccum != null ? state.modal.activeTimerAccum : state.modal && state.modal.activeSeconds) || 0;
+          let tick = null;
+          const fmt = (sec) => {
+            const s = Math.max(0, Math.round(sec));
+            const h = Math.floor(s / 3600);
+            const m = Math.floor((s % 3600) / 60);
+            const ss = s % 60;
+            const pad = (n) => String(n).padStart(2, '0');
+            return h > 0 ? `${h}:${pad(m)}:${pad(ss)}` : `${pad(m)}:${pad(ss)}`;
+          };
+          const total = () => accumulated + (running ? (Date.now() - startedAt) / 1000 : 0);
+          const sync = () => {
+            const sec = Math.max(0, Math.round(total()));
+            display.textContent = fmt(sec);
+            secondsInput.value = sec > 0 ? String(sec) : '';
+            toggle.classList.toggle('is-running', running);
+            toggle.setAttribute('aria-pressed', running ? 'true' : 'false');
+            toggle.setAttribute('aria-label', running ? 'Pausar cronômetro' : (sec > 0 ? 'Retomar cronômetro' : 'Iniciar cronômetro'));
+            if (state.modal) {
+              state.modal.activeSeconds = sec > 0 ? sec : null;
+              state.modal.activeTimerAccum = accumulated;
+              state.modal.activeTimerRunning = running;
+              state.modal.activeTimerStartedAt = startedAt;
+            }
+          };
+          const stopTick = () => { if (tick) { clearInterval(tick); tick = null; } };
+          const startTick = () => { stopTick(); tick = setInterval(sync, 250); };
+          toggle.addEventListener('click', () => {
+            if (running) {
+              accumulated = total();
+              running = false;
+              stopTick();
+              help.textContent = 'Pausado. Ajuste com -5s/-15s se perdeu tempo conferindo o gabarito.';
+            } else {
+              startedAt = Date.now();
+              running = true;
+              startTick();
+              help.textContent = 'Contando... clique no relógio para pausar.';
+            }
+            sync();
+          });
+          timerBox.querySelectorAll('[data-role="timer-sub"]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              if (running) { accumulated = total(); startedAt = Date.now(); }
+              accumulated = Math.max(0, accumulated - Number(btn.dataset.sec || 0));
+              sync();
+            });
+          });
+          q('[data-role="timer-reset"]').addEventListener('click', () => {
+            running = false;
+            accumulated = 0;
+            startedAt = 0;
+            stopTick();
+            help.textContent = 'Clique no relógio para iniciar/pausar.';
+            sync();
+          });
+          SC.onModalCleanup(() => {
+            if (running) { accumulated = total(); startedAt = Date.now(); }
+            stopTick();
+            if (state.modal) {
+              state.modal.activeTimerAccum = accumulated;
+              state.modal.activeTimerRunning = running;
+              state.modal.activeTimerStartedAt = startedAt;
+              const sec = Math.max(0, Math.round(accumulated));
+              state.modal.activeSeconds = sec > 0 ? sec : null;
+            }
+          });
+          if (running) { startTick(); help.textContent = 'Contando... clique no relógio para pausar.'; }
+          sync();
+        }
         const due = () => SC.listDue(l, Date.now(), expand, state.settings.listPace);
         // exercícios que esta sessão cobre
         const sessionKeys = () => {
@@ -974,7 +1067,7 @@
               const skill = state.learningSkills.find((x) => x.id === skillId);
               SC.appendAttempt(state, {
                 skillId, exerciseRef: { kind: 'list', id: l.id, key }, outcome,
-                representation: state.modal && state.modal.representation || 'same',
+                representation: 'same',
                 confidence: state.modal && state.modal.confidence || null,
                 activeSeconds: m.key && q('[name="activeSeconds"]') && q('[name="activeSeconds"]').value.trim()
                   ? q('[name="activeSeconds"]').value : null,

@@ -1811,3 +1811,17 @@ html.dark .goal-deadline.is-overdue { color: #FDA4AF; }
 .goal-completed .goal-list { margin-top: 0.75rem; }
 .goal-measure-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 0.75rem; }
 @media (max-width: 42rem) { .goal-measure-fields { grid-template-columns: 1fr; } .goal-card-head { flex-direction: column; } }
+
+.active-timer { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.active-timer-clock {
+  display: inline-flex; align-items: center; gap: 0.625rem;
+  padding: 0.75rem 1rem; border-radius: 0.875rem;
+  border: 1px solid var(--border); background: var(--card); color: var(--foreground);
+  cursor: pointer; font: inherit; transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.active-timer-clock:hover { background: var(--muted); }
+.active-timer-clock.is-running { border-color: #14B8A6; color: #0F766E; background: #F0FDFA; }
+html.dark .active-timer-clock.is-running { color: #5EEAD4; background: rgba(20, 184, 166, 0.12); }
+.active-timer-icon .icon { width: 1.25rem; height: 1.25rem; }
+.active-timer-time { font-family: var(--font-display); font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 4.5rem; }
+.active-timer-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
