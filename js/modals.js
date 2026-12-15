@@ -739,19 +739,23 @@
         ${selectField({ name: 'confidence', label: 'Confiança (opcional)', value: m.confidence || '', options: [['', 'Prefiro não informar'], ['1', 'Baixa'], ['2', 'Média'], ['3', 'Alta']] })}
         ${m.key ? `
         <div class="field" data-role="active-timer">
-          <div class="field-label">Tempo para resolver <span class="field-optional">(opcional)</span></div>
+          <div class="field-label">Tempo <span class="field-optional">(opcional)</span></div>
           <div class="active-timer">
-            <button type="button" class="active-timer-clock" data-role="timer-toggle" aria-pressed="false" aria-label="Iniciar cronômetro">
+            <button type="button" class="active-timer-clock" data-role="timer-toggle" aria-pressed="false" aria-label="Iniciar cronômetro" title="Iniciar/pausar">
               <span class="active-timer-icon" aria-hidden="true">${icon('clock', true)}</span>
               <span class="active-timer-time" data-role="timer-display">00:00</span>
             </button>
+            <label class="active-timer-manual"><span class="sr-only">Digitar tempo em segundos</span>
+              <input type="number" class="text-input active-timer-input" data-role="timer-input" min="0" max="86400" inputmode="numeric" placeholder="seg">
+              <span class="active-timer-unit">s</span>
+            </label>
             <div class="active-timer-actions">
               <button type="button" class="btn-chip" data-role="timer-sub" data-sec="5">-5s</button>
               <button type="button" class="btn-chip" data-role="timer-sub" data-sec="15">-15s</button>
               <button type="button" class="btn-chip" data-role="timer-reset">Zerar</button>
             </div>
           </div>
-          <p class="field-help" data-role="timer-help">Clique no relógio para iniciar/pausar. Ao terminar, você pode tirar alguns segundos se perdeu tempo conferindo o gabarito.</p>
+          <p class="field-help" data-role="timer-help">Clique no relógio para contar. Ou digite os segundos. Use -5s/-15s para descontar.</p>
           <input type="hidden" name="activeSeconds" value="">
         </div>` : ''}
 
@@ -763,7 +767,7 @@
             <button type="button" class="btn-chip" data-role="gab-find">Ver</button>
           </div>
           <div class="gab-result" data-role="gab-result" aria-live="polite"></div>
-          <p class="field-help">Conferir depois de resolver não conta como ajuda. Se precisou do gabarito ou da resolução antes de chegar à resposta, marque o exercício como “com dificuldade” (laranja).</p>
+          <p class="field-help">Conferir depois não é ajuda. Usou gabarito antes? marque “com dificuldade”.</p>
           <details class="gab-edit" data-role="gab-edit">
             <summary>Editar gabarito</summary>
             <div class="list-score-add">
@@ -772,11 +776,11 @@
             </div>
             <p class="field-help" data-role="gab-msg" role="alert" style="color:#E11D48;display:none"></p>
             <div class="gab-grid" data-role="gab-grid"></div>
-            <p class="field-help">Salva na hora, junto da lista. Aparecem os exercícios da lista e os que já têm resposta. Para um que não está aqui (ex.: 3b), use o campo de cima. Respostas com <code>$...$</code> ou comandos LaTeX ganham prévia formatada embaixo do campo. Atenção: aqui as respostas ficam todas visíveis.</p>
+            <p class="field-help">Salva na hora. Item faltando? use o campo acima. <code>$...$</code> tem prévia.</p>
           </details>
         </div>
 
-        <p class="field-help">Errou = volta amanhã · com dificuldade = 2 dias · tranquilo (o que você não marcar) = 5 dias, e depois vai espaçando mais conforme o histórico deste exercício. A lista pode aparecer amanhã pelos exercícios errados; os demais mantêm o próprio prazo.</p>
+        <p class="field-help">Errou=1d · dificuldade=2d · tranquilo=5d+ (padrão se não marcar).</p>
 
         ${notes ? `<details class="redo-more"><summary>Anotações da lista</summary>${notes}</details>` : ''}
 
@@ -784,7 +788,7 @@
           <p class="redo-summary" data-role="summary"></p>
           <button type="button" class="btn-primary-block" data-role="finish">Concluir revisão</button>
           <button type="button" class="btn-secondary-block" data-action="close-modal">Cancelar</button>
-          <p class="field-help">O progresso é salvo automaticamente a cada alteração. Pode fechar e continuar depois.</p>
+          <p class="field-help">Salvo automaticamente. Pode fechar e continuar depois.</p>
         </div>
         </div>
         ${l.pdf ? `<details class="redo-pdf" data-role="pdf">
@@ -828,6 +832,7 @@
           const toggle = q('[data-role="timer-toggle"]');
           const help = q('[data-role="timer-help"]');
           const secondsInput = q('[name="activeSeconds"]');
+          const manual = q('[data-role="timer-input"]');
           let running = !!(state.modal && state.modal.activeTimerRunning);
           let startedAt = Number(state.modal && state.modal.activeTimerStartedAt) || 0;
           let accumulated = Number(state.modal && state.modal.activeTimerAccum != null ? state.modal.activeTimerAccum : state.modal && state.modal.activeSeconds) || 0;
@@ -841,10 +846,11 @@
             return h > 0 ? `${h}:${pad(m)}:${pad(ss)}` : `${pad(m)}:${pad(ss)}`;
           };
           const total = () => accumulated + (running ? (Date.now() - startedAt) / 1000 : 0);
-          const sync = () => {
+          const sync = (opts) => {
             const sec = Math.max(0, Math.round(total()));
             display.textContent = fmt(sec);
             secondsInput.value = sec > 0 ? String(sec) : '';
+            if (manual && (!opts || !opts.keepManual) && document.activeElement !== manual) manual.value = sec > 0 ? String(sec) : '';
             toggle.classList.toggle('is-running', running);
             toggle.setAttribute('aria-pressed', running ? 'true' : 'false');
             toggle.setAttribute('aria-label', running ? 'Pausar cronômetro' : (sec > 0 ? 'Retomar cronômetro' : 'Iniciar cronômetro'));
@@ -862,12 +868,12 @@
               accumulated = total();
               running = false;
               stopTick();
-              help.textContent = 'Pausado. Ajuste com -5s/-15s se perdeu tempo conferindo o gabarito.';
+              help.textContent = 'Pausado. Ajuste com -5s/-15s ou digite os segundos.';
             } else {
               startedAt = Date.now();
               running = true;
               startTick();
-              help.textContent = 'Contando... clique no relógio para pausar.';
+              help.textContent = 'Contando... clique para pausar.';
             }
             sync();
           });
@@ -883,9 +889,20 @@
             accumulated = 0;
             startedAt = 0;
             stopTick();
-            help.textContent = 'Clique no relógio para iniciar/pausar.';
+            help.textContent = 'Clique no relógio para contar ou digite os segundos.';
             sync();
           });
+          if (manual) {
+            manual.addEventListener('input', () => {
+              if (running) { running = false; stopTick(); }
+              const raw = manual.value.trim();
+              const v = raw === '' ? 0 : Math.max(0, Math.min(86400, Math.floor(Number(raw) || 0)));
+              accumulated = v;
+              startedAt = 0;
+              help.textContent = v > 0 ? 'Tempo definido manualmente.' : 'Clique no relógio para contar ou digite os segundos.';
+              sync({ keepManual: true });
+            });
+          }
           SC.onModalCleanup(() => {
             if (running) { accumulated = total(); startedAt = Date.now(); }
             stopTick();
@@ -897,7 +914,7 @@
               state.modal.activeSeconds = sec > 0 ? sec : null;
             }
           });
-          if (running) { startTick(); help.textContent = 'Contando... clique no relógio para pausar.'; }
+          if (running) { startTick(); help.textContent = 'Contando... clique para pausar.'; }
           sync();
         }
         const due = () => SC.listDue(l, Date.now(), expand, state.settings.listPace);
@@ -930,8 +947,8 @@
             ${head}
             ${capNote}
             <div class="due-chips">${keys.map(chip).join('')}</div>
-            ${keys.length ? '<p class="field-help">Toque no exercício: 1× = errou (vermelho), 2× = acertou com dificuldade (laranja), 3× = tranquilo (verde: já feito e acertado). O próximo toque volta a “errou”.</p>' : ''}
-            ${d.lapsed.length ? '<p class="field-help"><span class="legend-dot"></span>Em vermelho claro: você errou na última vez.</p>' : ''}
+            ${keys.length ? '<p class="field-help">1 toque: errou · 2: com dificuldade · 3: tranquilo · 4: volta a errou.</p>' : ''}
+            ${d.lapsed.length ? '<p class="field-help"><span class="legend-dot"></span>Vermelho claro = errou na última.</p>' : ''}
             ${hidden > 0 && !m.queue ? `<button type="button" class="btn-chip" data-role="more">Fazer também os ${hidden} que sobraram</button>` : ''}`;
           const more = dueEl.querySelector('[data-role="more"]');
           if (more) more.addEventListener('click', () => { expand = true; paint(); });
@@ -1379,8 +1396,8 @@
            </div>`)}
         ${selectField({ name: 'representation', label: 'Tipo de problema', value: m.representation || 'same', options: [['same', 'Mesmo enunciado'], ['variant', 'Variante'], ['novel', 'Contexto novo']] })}
         ${selectField({ name: 'confidence', label: 'Confiança (opcional)', value: m.confidence || '', options: [['', 'Prefiro não informar'], ['1', 'Baixa'], ['2', 'Média'], ['3', 'Alta']] })}
-        ${inputField({ name: 'activeSeconds', label: 'Tempo ativo informado em segundos (opcional)', type: 'number', attrs: 'min="0" max="86400"', help: 'Informe só o tempo que levou para resolver, sem pausas.' })}
-        <p class="field-help" style="margin-bottom:0.5rem">Conferir o gabarito depois de resolver não conta como ajuda. Marque “Com ajuda / hesitei” se consultou antes de conseguir resolver ou precisou da resolução para chegar à resposta.</p>
+        ${inputField({ name: 'activeSeconds', label: 'Tempo (opcional)', type: 'number', attrs: 'min="0" max="86400"', help: 'Segundos (ou use o relógio).' })}
+        <p class="field-help" style="margin-bottom:0.5rem">Conferir depois não conta como ajuda. Se precisou do gabarito/resolução, marque “Com ajuda / hesitei”.</p>
         <div class="quality-buttons">
           ${grade('wrong', 'wrong', 'x', 'Não consegui / errei')}${grade('hard', 'hard', 'alertCircle', 'Com ajuda / hesitei')}${grade('easy', 'easy', 'check', 'Sem ajuda')}
         </div>
