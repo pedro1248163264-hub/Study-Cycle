@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Study Cycle</title>
 <meta name="description" content="Organize seus estudos em ciclos inteligentes.">
-<meta name="theme-color" content="#0B0F19">
+<meta name="theme-color" content="#15131C">
 
 <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg">
 <link rel="apple-touch-icon" href="./icons/icon-192.png">
 <link rel="manifest" href="./manifest.webmanifest">
 
 <!-- Aplica o tema escuro antes da 1ª pintura (evita o "flash" branco). Padrão = escuro; só não aplica se o usuário escolheu claro. -->
-<script>try{if(localStorage.getItem('sc-dark')!=='0')document.documentElement.classList.add('dark')}catch(e){}</script>
+<script>document.documentElement.classList.add('js-enabled','dark');try{if(localStorage.getItem('sc-dark')==='0'){document.documentElement.classList.remove('dark');document.querySelector('meta[name="theme-color"]').content='#F6F5FA'}}catch(e){}</script>
 
 <!-- Fontes: só um extra. Sem internet o app usa fontes do sistema (definidas no CSS)
      e o Service Worker guarda estas para uso offline. -->
@@ -31,7 +31,7 @@
       <div class="brand-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon icon-white"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
       </div>
-      <h1>Study Cycle</h1>
+      <span class="brand-name">Study Cycle</span>
     </div>
     <div class="header-actions">
       <button type="button" class="icon-btn sync-btn" data-action="sync" id="sync-btn" aria-label="Sincronizar dados">
@@ -55,7 +55,7 @@
 </header>
 
 <!-- Telas e modais são desenhados pelo JS (js/screens.js e js/modals.js). -->
-<main class="container" id="screen"></main>
+<main class="container" id="screen"><p class="boot-status" role="status">Carregando…</p></main>
 <div id="modal-root"></div>
 
 <noscript>

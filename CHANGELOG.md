@@ -1,5 +1,12 @@
 # Changelog
 
+## Redesenho visual — Study Cycle
+
+- Navegação inferior no celular, navegação superior no desktop e reformulação visual das cinco telas nos modos claro e escuro.
+- Configurações em seções, com prévias de tema, campos avançados recolhíveis, erros no campo e rodapé de salvamento fixo durante a rolagem.
+- Tokens e componentes em CSS puro; consulte [o guia de portabilidade](./DESIGN_SYSTEM.md) e a [biblioteca visual](./design-system.html).
+- Regras de estudo, cálculos, armazenamento e sincronização preservados.
+
 ## [v34] — Metas, conteúdo reservado e registro de tópicos de simulados
 
 ### Adicionado
