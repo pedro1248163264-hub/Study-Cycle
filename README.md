@@ -10,9 +10,7 @@ Site estático (HTML + CSS + JS puro, **sem build**) para organizar ciclos de es
 |---|---|
 | **Study Cycle** | Decide quanto e em que ordem estudar cada matéria no ciclo atual, com um orçamento semanal. |
 | **Study Log** | O que você está estudando agora e onde parou (livro, vídeo, questões). |
-| **Simulados** | Resultados por matéria e tempo opcional; compara provas identificadas com o mesmo tipo, ano, fase e cobertura. |
 | **Revisão** | Fila global com orçamento em minutos, exercícios individuais, tentativas com/sem ajuda, competências opcionais e SM-2 legado. |
-| **Metas** | Objetivos pessoais com prazo, progresso numérico opcional, pausa e conclusão; inclui um lembrete breve da Lei de Parkinson. |
 
 As telas são independentes: nada nelas altera a alocação de horas do Study Cycle.
 
@@ -37,7 +35,7 @@ js/sync.js          sincronização Supabase (última alteração vence)
 js/ocr.js           redimensionar imagem + OCR (Tesseract, baixado sob demanda)
 js/math.js          gabarito com LaTeX/MathJax (KaTeX, baixado sob demanda)
 js/ui.js            peças reutilizáveis: botões, cartões, filtros, abas, campos, bindForm
-js/screens.js       as 4 telas
+js/screens.js       as 3 telas
 js/modals.js        todos os modais
 js/main.js          ações (data-action), eventos, inicialização
 sw.js               Service Worker (offline; rede primeiro)
@@ -76,9 +74,6 @@ Questões sem competência explícita e exercícios de lista sem vínculo mantê
 - Rodadas de fixação do mesmo dia **não** devem ser registradas (decisão de uso).
 - **OCR**: "Extrair texto da imagem" preenche o campo para você revisar (precisa de internet na 1ª vez).
 - Revisão de **tópicos** (escada de domínio) foi removida no v15; dados antigos (`topicReviews`) continuam guardados, só sem tela.
-
-### Metas
-Crie objetivos de estudo com matéria e prazo opcionais, descrição e alvo numérico com progresso/unidade opcionais. Metas podem ser editadas, pausadas, retomadas, concluídas ou reabertas; dados sincronizam junto com o restante. O lembrete da Lei de Parkinson recomenda prazo suficiente e realista, sem tratar encurtar prazo como regra universal.
 
 ### Atalho que poupa tempo (v23)
 - **Começar revisões** (Study Cycle, quando há algo vencido): abre a primeira revisão da fila de hoje e, ao concluir, já abre a seguinte, até acabar.

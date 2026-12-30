@@ -1,8 +1,19 @@
 # Changelog
 
+## Remoção de Metas e Simulados
+
+- Removidas por completo as telas **Metas** e **Simulados**, junto com modais, ações, cronômetro de prova, ícones e estilos exclusivos. A navegação agora tem três telas: Study Cycle, Study Log e Revisão.
+- Removidos os dados `goals`, `mockExams` e `activeMockSession` do estado, da sincronização, dos backups e da validação de dados remotos. Backups, cópias locais e dados antigos da nuvem têm esses campos descartados ao carregar, e o estado salvo no aparelho é limpo na abertura.
+- `AUDITORIA_STUDY_CYCLE.md` permanece como registro histórico da revisão analisada; as recomendações de simulados e metas ali descritas não fazem mais parte do app.
+
+### Arquivos
+`js/store.js`, `js/logic.js`, `js/icons.js`, `js/screens.js`, `js/modals.js`, `js/main.js`, `css/styles.css`, `README.md`, `CHANGELOG.md`.
+
+---
+
 ## Redesenho visual — Study Cycle
 
-- Navegação inferior no celular, navegação superior no desktop e reformulação visual das cinco telas nos modos claro e escuro.
+- Navegação inferior no celular, navegação superior no desktop e reformulação visual das três telas nos modos claro e escuro.
 - Configurações em seções, com prévias de tema, campos avançados recolhíveis, erros no campo e rodapé de salvamento fixo durante a rolagem.
 - Tokens e componentes em CSS puro; consulte [o guia de portabilidade](./DESIGN_SYSTEM.md) e a [biblioteca visual](./design-system.html).
 - Regras de estudo, cálculos, armazenamento e sincronização preservados.

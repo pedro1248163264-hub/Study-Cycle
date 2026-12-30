@@ -394,22 +394,6 @@ html.dark .icon-sun { display: block; }
   font-weight: 500;
 }
 
-.progress-track {
-  height: 0.75rem;
-  width: 100%;
-  background-color: var(--secondary);
-  border-radius: var(--radius-full);
-  overflow: hidden;
-}
-
-.progress-fill {
-  height: 100%;
-  background-color: var(--primary);
-  border-radius: var(--radius-full);
-  transition: width 0.5s ease-out;
-  width: 0%;
-}
-
 .cycle-actions {
   display: flex;
   flex-shrink: 0;
@@ -1016,7 +1000,7 @@ html.dark .btn-delete {
 .log-submit { margin-top: 1rem; }
 
 /* =========================
-   NAV TABS (Study Cycle / Study Log / Error Log)
+   NAV TABS (Study Cycle / Study Log / Revisão)
    ========================= */
 .nav-tabs {
   max-width: 64rem;
@@ -1251,20 +1235,6 @@ html.dark .btn-chip-danger {
   border-color: rgba(159, 18, 57, 0.4);
 }
 html.dark .btn-chip-danger:hover { background-color: rgba(159, 18, 57, 0.2); }
-
-/* Selo de percentual dos simulados (reaproveita o visual dos antigos erros). */
-.error-badge {
-  display: inline-flex;
-  align-items: center;
-  font-size: 0.75rem;
-  font-weight: 600;
-  padding: 0.25rem 0.625rem;
-  border-radius: var(--radius-full);
-  border: 1px solid;
-}
-
-.error-badge-violet { background-color: #F5F3FF; color: #6D28D9; border-color: #DDD6FE; }
-html.dark .error-badge-violet { background-color: rgba(76, 29, 149, 0.25); color: #A78BFA; border-color: #5B21B6; }
 
 /* =========================
    FILTER BAR
@@ -1816,32 +1786,6 @@ html.dark .math-error { color: #FBBF24; }
 .cycle-history-card { padding: 1rem; margin-bottom: 0.75rem; }
 .cycle-history-card h3 { margin: 0 0 0.5rem; }
 .cycle-history-card p { margin: 0.25rem 0; }
-.active-mock-session { padding: 1rem; margin-bottom: 1rem; }
-.active-mock-session h3 { margin: 0 0 0.5rem; }
-.active-mock-session p { margin: 0.25rem 0 0.75rem; }
-.mock-clock { font-family: var(--font-display); font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-
-/* Metas pessoais */
-.goal-parkinson { padding: 0.875rem 1rem; margin-bottom: 1.25rem; border: 1px solid var(--border); border-left: 4px solid var(--primary); border-radius: var(--radius-lg); background: var(--card); color: var(--muted-foreground); font-size: 0.9rem; }
-.goal-parkinson strong { color: var(--foreground); }
-.goal-list { display: flex; flex-direction: column; gap: 0.75rem; }
-.goal-card { padding: 1rem; }
-.goal-card h3 { margin: 0 0 0.35rem; font-size: 1rem; }
-.goal-card p { margin: 0.65rem 0; white-space: pre-wrap; }
-.goal-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem; }
-.goal-card-head > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.6rem; min-width: 0; }
-.goal-status { flex: 0 0 auto; border-radius: 999px; padding: 0.2rem 0.55rem; color: var(--muted-foreground); background: var(--muted); font-size: 0.75rem; }
-.goal-deadline { color: var(--muted-foreground); font-size: 0.8rem; }
-.goal-deadline.is-overdue { color: #BE123C; font-weight: 600; }
-html.dark .goal-deadline.is-overdue { color: #FDA4AF; }
-.goal-progress-label { display: flex; justify-content: space-between; gap: 0.5rem; margin: 0.85rem 0 0.35rem; font-size: 0.85rem; }
-.goal-progress-label strong { font-variant-numeric: tabular-nums; }
-.goal-card .progress-track { margin-bottom: 0.9rem; }
-.goal-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; padding-top: 0.35rem; border-top: 1px solid var(--border); }
-.goal-completed > summary { cursor: pointer; font-weight: 600; padding: 0.75rem 0; }
-.goal-completed .goal-list { margin-top: 0.75rem; }
-.goal-measure-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 0.75rem; }
-@media (max-width: 42rem) { .goal-measure-fields { grid-template-columns: 1fr; } .goal-card-head { flex-direction: column; } }
 
 .active-timer { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
 .active-timer-clock {
@@ -1918,8 +1862,7 @@ summary:hover { color: var(--foreground); }
 .sub-tabs { gap: .25rem; flex-wrap: wrap; align-self: flex-start; padding: .25rem; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-xl); }
 .sub-tab { padding-inline: .7rem; gap: .35rem; }
 .sub-tab.active .sub-tab-count { background: var(--card); color: var(--accent-foreground); }
-.progress-track, .subject-progress-track { height: .5rem; background-color: var(--border); }
-.progress-fill { transition-duration: var(--motion); }
+.subject-progress-track { height: .5rem; background-color: var(--border); }
 .progress-ring {
   --ring-size: 3.5rem;
   display: grid; place-items: center; flex: 0 0 var(--ring-size);
@@ -1970,22 +1913,22 @@ html.dark .subject-dot, html.dark .subject-progress-fill { background-color: cur
 .subject-pause-btn { right: 3.45rem; }
 .subject-head { padding-right: 5.4rem; min-height: 2rem; flex-wrap: wrap; gap: .375rem; }
 .subject-hours-label, .subject-stat-label, .rating-endpoint, .review-stat-chip-label, .log-card-detail, .rev-type-tag,
-.goal-deadline, .redo-label, .gab-find-label, .gab-edit summary, .study-log-activity small, .active-timer-unit { font-size: .875rem; }
+.redo-label, .gab-find-label, .gab-edit summary, .study-log-activity small, .active-timer-unit { font-size: .875rem; }
 .subject-card.is-paused .subject-head, .subject-card.is-paused .subject-hours-row,
 .subject-card.is-paused .subject-progress-track, .subject-card.is-paused .subject-stats, .log-card.is-completed,
 .gab-edit summary { opacity: 1; }
 .pill-paused { font-size: .75rem; }
-.log-card, .goal-card { padding: var(--space-5); }
+.log-card { padding: var(--space-5); }
 .log-card-actions { flex-shrink: 1; }
 .log-card-actions:empty { display: none; }
 .log-card-actions [data-modal="studyProgress"], .log-card-actions [data-modal="redo"], .log-card-actions [data-modal="listRedo"] { background: var(--accent); color: var(--accent-foreground); }
 .log-card-actions [data-modal="studyProgress"]:hover, .log-card-actions [data-modal="redo"]:hover, .log-card-actions [data-modal="listRedo"]:hover { border-color: var(--primary); }
 .log-card-name { font-weight: 600; }
-.study-log-activity, .review-plan-summary, .active-mock-session, .goal-parkinson { margin: 0; }
+.study-log-activity, .review-plan-summary { margin: 0; }
 .study-log-session-card { padding: var(--space-4); }
-.filter-panel, .study-session-history, .learning-disclosure, .goal-completed { padding-inline: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); }
+.filter-panel, .study-session-history, .learning-disclosure { padding-inline: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); }
 .filter-panel > summary, .study-session-history > summary, .learning-disclosure > summary { font-weight: 600; }
-.filter-panel[open], .study-session-history[open], .learning-disclosure[open], .goal-completed[open] { padding-bottom: var(--space-4); }
+.filter-panel[open], .study-session-history[open], .learning-disclosure[open] { padding-bottom: var(--space-4); }
 .filter-select-wrap { max-width: 100%; }
 .filter-select { max-width: 100%; }
 .filter-select-wrap .icon { top: .875rem; }
@@ -1998,12 +1941,9 @@ html.dark .subject-dot, html.dark .subject-progress-fill { background-color: cur
 .empty-state-block.is-done { background: var(--success-surface); }
 .empty-state-block.is-done > .icon { background: var(--card); color: var(--success); }
 .empty-state-block p:last-child { margin-bottom: 0; }
-.goal-card-head { flex-direction: row; flex-wrap: wrap; }
-.goal-progress-label, .plan-actions { flex-wrap: wrap; }
-.goal-completed > summary { padding-block: .65rem; }
-.goal-completed .goal-list { margin-top: 0; }
+.plan-actions { flex-wrap: wrap; }
 .toast { background: var(--card); color: var(--foreground); border: 1px solid var(--control-border); border-radius: var(--radius-xl); max-width: calc(100% - 2rem); }
-.pill-completed, html.dark .pill-completed, .goal-completed .goal-status { color: var(--success); background: var(--success-surface); }
+.pill-completed, html.dark .pill-completed { color: var(--success); background: var(--success-surface); }
 .btn-delete, .btn-chip-danger, .error-box, .due-badge-overdue, .due-chip.is-wrong, .quality-btn-wrong,
 html.dark :is(.btn-delete, .btn-chip-danger, .error-box, .due-badge-overdue, .due-chip.is-wrong) {
   color: var(--destructive); background: var(--danger-surface); border-color: var(--destructive);
@@ -2080,7 +2020,6 @@ body:has(.modal-overlay) { overflow: hidden; }
 @media (min-width: 48rem) {
   .cycle-layout { grid-template-columns: minmax(0, 1.62fr) minmax(0, 1fr); }
   .cycle-layout > :only-child { grid-column: 1 / -1; }
-  .goal-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .settings-section { padding: var(--space-5); }
 }
 @media (max-width: 47.99rem) {
@@ -2088,7 +2027,7 @@ body:has(.modal-overlay) { overflow: hidden; }
   body { padding-bottom: calc(5.25rem + env(safe-area-inset-bottom)); }
   .header-inner { height: 3.75rem; }
   .nav-tabs {
-    position: fixed; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0;
+    position: fixed; inset: auto 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0;
     padding: .375rem .25rem calc(.375rem + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--border);
   }
   .nav-tab { flex-direction: column; justify-content: center; gap: .15rem; padding: .375rem 0; white-space: nowrap; font-size: .875rem; line-height: 1.12; }

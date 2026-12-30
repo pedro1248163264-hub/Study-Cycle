@@ -240,53 +240,6 @@
     },
   });
 
-  SC.modals.goal = (m) => {
-    const goal = m.id ? col.find('goals', m.id) : null;
-    if (m.id && !goal) return null;
-    const value = (key) => goal && goal[key] != null ? goal[key] : '';
-    return {
-      title: goal ? 'Editar meta' : 'Nova meta ou objetivo',
-      body: `
-        ${inputField({ name: 'title', label: 'O que você quer alcançar?', value: value('title'), placeholder: 'ex: Resolver 40 questões de cinemática', attrs: 'maxlength="120"', bold: true })}
-        ${inputField({ name: 'description', label: 'Por que essa meta importa? (opcional)', value: value('description'), placeholder: 'Uma nota curta para manter o objetivo claro', rows: 2, attrs: 'maxlength="500"' })}
-        ${subjectField({ label: 'Matéria (opcional)', value: value('subject'), none: 'Sem matéria' })}
-        ${inputField({ name: 'targetDate', label: 'Prazo (opcional)', type: 'date', value: value('targetDate') })}
-        <div class="goal-measure-fields">
-          ${inputField({ name: 'currentValue', label: 'Progresso atual (opcional)', type: 'number', value: value('currentValue'), attrs: 'min="0" step="any"', help: 'Deixe em branco para uma meta sem contador numérico.' })}
-          ${inputField({ name: 'targetValue', label: 'Alvo numérico (opcional)', type: 'number', value: value('targetValue'), attrs: 'min="0.01" step="any"', help: 'Ex.: 40 questões, 12 capítulos, 20 horas.' })}
-          ${inputField({ name: 'unit', label: 'Unidade (opcional)', value: value('unit'), placeholder: 'questões, capítulos, horas', attrs: 'maxlength="40"' })}
-        </div>
-        ${formActions({ save: goal ? 'Salvar meta' : 'Criar meta' })}`,
-      wire: () => bindForm({
-        validate(v) {
-          if (!v.title.trim()) return 'Escreva o resultado que deseja alcançar.';
-          if (v.targetDate) {
-            const parts = v.targetDate.split('-').map(Number);
-            const date = new Date(parts[0], parts[1] - 1, parts[2]);
-            if (parts.length !== 3 || date.getFullYear() !== parts[0] || date.getMonth() !== parts[1] - 1 || date.getDate() !== parts[2]) return 'Informe uma data de prazo válida.';
-          }
-          if (v.targetValue && (!Number.isFinite(Number(v.targetValue)) || Number(v.targetValue) <= 0)) return 'O alvo numérico precisa ser maior que zero.';
-          if (v.currentValue && (!Number.isFinite(Number(v.currentValue)) || Number(v.currentValue) < 0)) return 'O progresso atual não pode ser negativo.';
-          if (v.currentValue && !v.targetValue) return 'Informe também o alvo para acompanhar um progresso numérico.';
-          if (v.unit && !v.targetValue) return 'Informe um alvo numérico para usar uma unidade.';
-          return true;
-        },
-        onSave(v) {
-          commit(() => {
-            const now = Date.now();
-            const next = Object.assign({}, goal || {}, {
-              id: goal ? goal.id : uid(), title: v.title.trim(), description: v.description.trim(), subject: v.subject,
-              targetDate: v.targetDate || null, currentValue: v.targetValue ? Number(v.currentValue || 0) : null,
-              targetValue: v.targetValue ? Number(v.targetValue) : null, unit: v.targetValue ? v.unit.trim() : '',
-              status: goal ? (goal.status || 'active') : 'active', createdAt: goal ? goal.createdAt : now, updatedAt: now,
-            });
-            col.put('goals', next);
-          });
-        },
-      }),
-    };
-  };
-
   SC.modals.cycleHistory = () => {
     const history = (state.cycleHistory || []).slice().sort((a, b) => b.endedAt - a.endedAt);
     return {
@@ -1173,78 +1126,6 @@
           loadPdf();
         }
       },
-    };
-  };
-
-  SC.modals.mockStart = () => {
-    if (state.activeMockSession) return null;
-    return {
-      title: 'Iniciar prova cronometrada',
-      body: `
-        ${inputField({ name: 'name', label: 'Nome da prova', placeholder: 'ex: ITA 2023 · 1ª fase', bold: true })}
-        ${inputField({ name: 'examType', label: 'Prova / instituição (opcional)', placeholder: 'ex: ITA, ENEM, prova do cursinho' })}
-        ${inputField({ name: 'phase', label: 'Fase / escopo (opcional)', placeholder: 'ex: 1ª fase, 2ª fase, simuladão geral' })}
-        ${inputField({ name: 'sourceYear', label: 'Ano da prova (opcional)', type: 'number', attrs: 'min="1900" max="2100"' })}
-        ${inputField({ name: 'durationMinutes', label: 'Duração prevista em minutos', type: 'number', value: '120', attrs: 'min="1" max="1440"' })}
-        ${formActions({ save: 'Começar prova' })}`,
-      wire: () => bindForm({
-        validate(v) {
-          if (!v.name || !/^\d+$/.test(v.durationMinutes) || int(v.durationMinutes) < 1 || int(v.durationMinutes) > 1440) return false;
-          if (v.sourceYear && (!/^\d{4}$/.test(v.sourceYear) || int(v.sourceYear) < 1900 || int(v.sourceYear) > 2100)) return 'Informe um ano entre 1900 e 2100.';
-          return true;
-        },
-        onSave: (v) => commit(() => {
-          const now = Date.now();
-          state.activeMockSession = { id: uid(), status: 'running', name: v.name, examType: v.examType,
-            phase: v.phase, sourceYear: int(v.sourceYear, 0) || null, date: SC.localDateValue(new Date(now)),
-            durationMinutes: int(v.durationMinutes), startedAt: now, runningSince: now, elapsedSeconds: 0,
-            interrupted: false };
-        }),
-      }),
-    };
-  };
-
-  SC.modals.mock = (m) => {
-    const session = m.sessionId && state.activeMockSession && state.activeMockSession.id === m.sessionId
-      ? state.activeMockSession : null;
-    const elapsed = session ? Math.max(1, Math.round(SC.mockElapsedSeconds(session) / 60)) : '';
-    const rows = (v) => state.subjects.map((s) => {
-      const m = /^\s*(\d+)\s*\/\s*(\d+)\s*$/.exec(v['r_' + s.id] || '');
-      const missedTopics = String(v['t_' + s.id] || '').split(/[;,\n]+/).map((topic) => topic.trim()).filter(Boolean).slice(0, 20);
-      return m ? { subject: s.name, correct: +m[1], total: +m[2], missedTopics } : null;
-    }).filter(Boolean);
-    return {
-      title: session ? 'Registrar resultados da prova' : 'Registrar simulado',
-      body: `
-        ${inputField({ name: 'name', label: 'Nome', value: session ? session.name : '', placeholder: 'ex: ITA 2023 · 1ª fase', bold: true })}
-        ${inputField({ name: 'examType', label: 'Prova / instituição (opcional)', value: session ? session.examType : '', placeholder: 'ex: ITA, ENEM, prova do cursinho' })}
-        ${inputField({ name: 'phase', label: 'Fase / escopo (opcional)', value: session ? session.phase : '', placeholder: 'ex: 1ª fase, 2ª fase, simuladão geral' })}
-        ${inputField({ name: 'sourceYear', label: 'Ano da prova (opcional)', type: 'number', value: session ? session.sourceYear || '' : '', attrs: 'min="1900" max="2100"' })}
-        ${inputField({ name: 'date', label: 'Data em que fez', type: 'date', value: session ? session.date : SC.localDateValue() })}
-        ${inputField({ name: 'minutes', label: session ? 'Tempo cronometrado (minutos)' : 'Tempo gasto em minutos (opcional)', type: 'number', value: session ? elapsed : '', attrs: session ? 'min="1" readonly' : 'min="1"' })}
-        ${state.subjects.length ? state.subjects.map((s) => `
-          ${inputField({ name: 'r_' + s.id, label: s.name + ' · acertos/total', placeholder: 'ex: 7/10' })}
-          ${inputField({ name: 't_' + s.id, label: s.name + ' · tópicos para revisar (opcional)', placeholder: 'ex: funções, cinemática, ligações químicas', help: 'Separe os tópicos por vírgula ou linha.' })}`).join('') : '<p>Cadastre matérias no Study Cycle primeiro.</p>'}
-        ${formActions({ save: 'Registrar simulado' })}`,
-      wire: () => bindForm({
-        validate(v) {
-          if (!v.name || !/^\d{4}-\d{2}-\d{2}$/.test(v.date) || !rows(v).length
-            || !rows(v).every((r) => r.total > 0 && r.correct <= r.total)) return false;
-          if (v.minutes && (!/^\d+$/.test(v.minutes) || int(v.minutes) < 1)) return 'O tempo precisa ser um número positivo de minutos.';
-          if (v.sourceYear && (!/^\d{4}$/.test(v.sourceYear) || int(v.sourceYear) < 1900 || int(v.sourceYear) > 2100)) return 'Informe um ano entre 1900 e 2100.';
-          return true;
-        },
-        onSave: (v) => commit(() => {
-          col.put('mockExams', {
-            id: uid(), name: v.name, date: v.date,
-            minutes: session ? Math.max(1, Math.round(SC.mockElapsedSeconds(session) / 60)) : int(v.minutes, 0),
-            durationSeconds: session ? SC.mockElapsedSeconds(session) : null,
-            sessionStartedAt: session ? session.startedAt : null,
-            examType: v.examType, phase: v.phase, sourceYear: int(v.sourceYear, 0) || null, rows: rows(v),
-          });
-          if (session) state.activeMockSession = null;
-        }),
-      }),
     };
   };
 

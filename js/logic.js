@@ -252,14 +252,6 @@
     const d = date || new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
-  function mockElapsedSeconds(session, now) {
-    if (!session) return 0;
-    const base = Math.max(0, Number(session.elapsedSeconds) || 0);
-    const running = session.status === 'running' && Number.isFinite(Number(session.runningSince))
-      ? Math.max(0, ((Number.isFinite(now) ? now : Date.now()) - Number(session.runningSince)) / 1000) : 0;
-    return Math.floor(base + running);
-  }
-
   const keyNum = (k) => parseInt(k, 10);
   const keyLetter = (k) => (String(k).match(/[a-z]+$/i) || [''])[0].toLowerCase();
   const compareKeys = (a, b) => (keyNum(a) - keyNum(b)) || keyLetter(a).localeCompare(keyLetter(b));
@@ -790,6 +782,6 @@
     LIST_PACES, paceOf,
     SESSION_MAX, dailyLimit, MAX_INTERVAL_DAYS, parseExerciseKeys, parseExerciseEntries, listScope, formatKeys, listItems, listDue, listNextAt, keyLabel, compareKeys,
     visibleAnswers, parseAnswers,
-    interleaveBySubject, reviewPlan, reviewQueue, pendingReviews, calendarDayDiff, formatDate, addCalendarDays, localDateValue, mockElapsedSeconds,
+    interleaveBySubject, reviewPlan, reviewQueue, pendingReviews, calendarDayDiff, formatDate, addCalendarDays, localDateValue,
   });
 })();

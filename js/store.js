@@ -22,11 +22,9 @@
     currentBlock: 'object',
     studyLogs: 'array',
     studySessions: 'array',
-    goals: 'array',
     errorLogs: 'array',   // sem tela desde o v23 (Error Log aposentado); fica aqui só para não apagar dados antigos
     topicReviews: 'array', // sem tela desde o v15; fica aqui só para não apagar dados antigos
     exerciseLists: 'array',
-    mockExams: 'array',
     questionBank: 'array',
     learningSkills: 'array',
     learningEvents: 'array',
@@ -57,9 +55,7 @@
     currentBlock: null, // { subjectId, hoursDone } — bloco de horas seguidas em andamento
     studyLogs: [],     // { id, name, subject, category, status, ...campos da categoria }
     studySessions: [], // registros manuais de avanço; minutos informados, sem cronômetro implícito
-    goals: [],         // metas pessoais de estudo, com prazo e progresso opcionais
     errorLogs: [],     // { id, subject, topic, description, errorType }
-    mockExams: [],     // { id, name, date, minutes, rows: [{ subject, correct, total }] }
     topicReviews: [],  // LEGADO (v14): não tem mais tela; preservado nos dados
     exerciseLists: [], // { id, name, subject, pace: 'tight'|'medium'|'loose'|null (null = ritmo global), keys: ["1", "3a", "7"] (exercícios cadastrados, qualquer ordem; listas antigas têm total/reviewPick no lugar), notes, answers: { "1": "C", "3a": "12" }, pdf: { name, size } | null, progress: { wrong[], hardKeys[], doneKeys[], at } | null (salvo sozinho a cada alteração na revisão), items: { "7": { n, EF, intervalDays, lastReviewedAt, nextReviewAt, lapses, history[] }, "23a": {…} }, createdAt, n, EF, intervalDays, lastReviewedAt, nextReviewAt, history[{ at, quality, intervalDays, result }] }
     questionBank: [],  // { id, subject, topic, statementText, imageData, answerKey, resolutionText, resolutionImageData, createdAt, n, EF, intervalDays, lastReviewedAt, nextReviewAt, retired, history[] }
@@ -67,7 +63,6 @@
     learningEvents: [], // tentativas versionadas; histórico legado não é convertido em eventos
     cycleHistory: [], // retratos arquivados ao reiniciar um ciclo manual
     cycleStartedAt: Date.now(),
-    activeMockSession: null, // sessão cronometrada é local a este aparelho, não sincronizada
     isDark: true,
 
     // Controle de sync (persistido só neste aparelho)
@@ -96,6 +91,11 @@
     const out = Object.assign({}, data || {});
     const version = Number(out.schemaVersion) || 0;
     if (version > 3) throw new Error('Este backup foi criado por uma versão mais nova do Study Cycle.');
+    // Metas, simulados e sessões cronometradas foram removidos: descarta resquícios
+    // de backups, cópias locais e dados da nuvem de versões anteriores.
+    delete out.goals;
+    delete out.mockExams;
+    delete out.activeMockSession;
     if (!Array.isArray(out.learningSkills)) out.learningSkills = [];
     if (!Array.isArray(out.learningEvents)) out.learningEvents = [];
     if (version < 2) {
@@ -105,7 +105,6 @@
     }
     if (!Array.isArray(out.studySessions)) out.studySessions = [];
     if (!Array.isArray(out.cycleHistory)) out.cycleHistory = [];
-    if (!Array.isArray(out.goals)) out.goals = [];
     out.schemaVersion = 3;
     out.settings = Object.assign({}, DEFAULT_SETTINGS, out.settings || {});
     return out;
@@ -114,7 +113,7 @@
   function validateBackup(input) {
     const data = input && input.app === 'Study Cycle' ? input.data : input;
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('O arquivo não contém dados do Study Cycle.');
-    const required = ['subjects', 'studyLogs', 'exerciseLists', 'mockExams', 'questionBank'];
+    const required = ['subjects', 'studyLogs', 'exerciseLists', 'questionBank'];
     if (required.some((key) => !Array.isArray(data[key]))) throw new Error('Backup incompleto: uma ou mais coleções principais estão ausentes.');
     if (!data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings)) throw new Error('As configurações do backup são inválidas.');
     if ((Number(data.schemaVersion) || 0) > 3) throw new Error('Este backup foi criado por uma versão mais nova do Study Cycle.');
@@ -124,27 +123,12 @@
     return migrateData(data);
   }
 
-  function validateActiveMockSession(session) {
-    if (session == null) return null;
-    if (!session || typeof session !== 'object' || Array.isArray(session)
-      || !session.id || !['running', 'paused', 'ready'].includes(session.status)
-      || !Number.isFinite(Number(session.startedAt)) || !Number.isFinite(Number(session.durationMinutes))
-      || !Number.isFinite(Number(session.elapsedSeconds)) || Number(session.durationMinutes) < 1
-      || Number(session.durationMinutes) > 1440 || Number(session.elapsedSeconds) < 0 || !String(session.name || '').trim()) {
-      throw new Error('A sessão cronometrada do backup é inválida.');
-    }
-    return Object.assign({}, session, { elapsedSeconds: Number(session.elapsedSeconds), durationMinutes: Number(session.durationMinutes),
-      status: session.status === 'running' ? 'paused' : session.status,
-      runningSince: null, interrupted: session.status === 'running' || !!session.interrupted });
-  }
-
   function validateRemoteData(data) {
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('A nuvem respondeu com um estado inválido; nada foi alterado.');
     const version = Number(data.schemaVersion) || 0;
-    const required = ['subjects', 'settings', 'studyLogs', 'exerciseLists', 'mockExams', 'questionBank'];
+    const required = ['subjects', 'settings', 'studyLogs', 'exerciseLists', 'questionBank'];
     if (version >= 1) required.push('learningSkills', 'learningEvents');
     if (version >= 2) required.push('studySessions', 'cycleHistory', 'cycleStartedAt');
-    if (version >= 3) required.push('goals');
     if (required.some((key) => typeOf(data[key]) !== SYNCED[key])) throw new Error('A nuvem respondeu com coleções incompletas ou inválidas; nada foi alterado.');
     Object.keys(SYNCED).forEach((key) => {
       if (key === 'currentBlock' && data[key] === null) return;
@@ -200,7 +184,6 @@
     const data = Object.assign(pickSyncable(), {
       lastModifiedAt: state.lastModifiedAt,
       lastSyncedAt: state.lastSyncedAt,
-      activeMockSession: state.activeMockSession,
     });
     // Espera o fim da transação: um `put` que depois aborta não conta como salvo.
     // Falha de cota/permissão precisa aparecer na interface, nunca ser engolida.
@@ -246,22 +229,19 @@
 
   function exportBackup() {
     return Object.assign({ app: 'Study Cycle', backupVersion: 3, exportedAt: new Date().toISOString() }, {
-      data: Object.assign(pickSyncable(), { activeMockSession: state.activeMockSession }),
+      data: pickSyncable(),
     });
   }
 
-  function restoreDataWithArchive(data, activeSession, reason) {
-    const current = Object.assign(pickSyncable(), { lastModifiedAt: state.lastModifiedAt, lastSyncedAt: state.lastSyncedAt,
-      activeMockSession: state.activeMockSession });
+  function restoreDataWithArchive(data, reason) {
+    const current = Object.assign(pickSyncable(), { lastModifiedAt: state.lastModifiedAt, lastSyncedAt: state.lastSyncedAt });
     return archiveData(current, reason).then(() => {
       applyData(data);
-      state.activeMockSession = activeSession;
       state.lastModifiedAt = Date.now();
       state.lastSyncedAt = 0;
       return saveState({ skipTouch: true }).then((ok) => {
         if (!ok) {
           applyData(current);
-          state.activeMockSession = current.activeMockSession;
           state.lastModifiedAt = current.lastModifiedAt;
           state.lastSyncedAt = current.lastSyncedAt;
           throw new Error('Não foi possível salvar os dados restaurados. O estado anterior foi recuperado na memória e arquivado.');
@@ -273,10 +253,8 @@
 
   function restoreBackup(input) {
     let data;
-    let activeSession;
     try { data = validateBackup(input); } catch (err) { return Promise.reject(err); }
-    try { activeSession = validateActiveMockSession(data.activeMockSession); } catch (err) { return Promise.reject(err); }
-    return restoreDataWithArchive(data, activeSession, 'before-restore');
+    return restoreDataWithArchive(data, 'before-restore');
   }
 
   function restoreLocalArchive(key) {
@@ -287,8 +265,7 @@
     })).then((record) => {
       if (!record || !record.data) throw new Error('Essa cópia local não foi encontrada.');
       const data = validateBackup(record.data);
-      const activeSession = validateActiveMockSession(record.data.activeMockSession);
-      return restoreDataWithArchive(data, activeSession, 'before-local-recovery');
+      return restoreDataWithArchive(data, 'before-local-recovery');
     });
   }
 
@@ -344,5 +321,5 @@
   // Escapa texto para HTML — serve também para dentro de atributos.
   const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ESC[c]);
 
-  Object.assign(SC, { state, applyData, migrateData, validateBackup, validateActiveMockSession, validateRemoteData, archiveData, listLocalArchives, exportBackup, restoreBackup, restoreLocalArchive, pickSyncable, saveState, loadState, col, files, uid, esc });
+  Object.assign(SC, { state, applyData, migrateData, validateBackup, validateRemoteData, archiveData, listLocalArchives, exportBackup, restoreBackup, restoreLocalArchive, pickSyncable, saveState, loadState, col, files, uid, esc });
 })();

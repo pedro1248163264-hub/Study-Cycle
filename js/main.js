@@ -21,18 +21,6 @@
   // um clique no ⟳ nessa janela poderia empurrar um estado vazio para a nuvem.
   let ready = false;
 
-  function checkpointMockSession(pause, interrupted) {
-    const session = state.activeMockSession;
-    if (!session || session.status !== 'running') return;
-    const now = Date.now();
-    session.elapsedSeconds = SC.mockElapsedSeconds(session, now);
-    session.runningSince = null;
-    session.status = pause ? 'paused' : 'running';
-    if (!pause) session.runningSince = now;
-    session.interrupted = !!interrupted;
-    SC.saveState({ skipTouch: true, skipStatus: true });
-  }
-
   Object.assign(SC.actions, {
     modal(el) {
       const props = Object.assign({}, el.dataset);
@@ -58,37 +46,6 @@
         el.disabled = false;
         SC.toast(err.message || 'Não foi possível recuperar a cópia local.');
       });
-    },
-
-    'complete-goal'(el) {
-      const goal = col.find('goals', el.dataset.id);
-      if (!goal || goal.status === 'completed') return;
-      col.patch('goals', goal.id, { status: 'completed', completedAt: Date.now(), updatedAt: Date.now() });
-      persist();
-      SC.toast('Meta concluída.');
-    },
-
-    'pause-mock'() {
-      checkpointMockSession(true, false);
-      render();
-    },
-    'resume-mock'() {
-      const session = state.activeMockSession;
-      if (!session || session.status === 'running') return;
-      session.status = 'running'; session.runningSince = Date.now(); session.interrupted = false;
-      SC.saveState({ skipTouch: true }); render();
-    },
-    'finish-mock'() {
-      const session = state.activeMockSession;
-      if (!session) return;
-      if (session.status === 'running') {
-        session.elapsedSeconds = SC.mockElapsedSeconds(session);
-        session.runningSince = null;
-      }
-      session.status = 'ready';
-      SC.saveState({ skipTouch: true });
-      render();
-      SC.openModal('mock', { sessionId: session.id });
     },
 
     set(el) { state.ui[el.dataset.key] = el.dataset.value; render({ screenOnly: true }); },
@@ -246,34 +203,6 @@
     }
   });
 
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && state.activeMockSession && state.activeMockSession.status === 'running') {
-      checkpointMockSession(true, true);
-      if (state.ui.screen === 'mocks') render();
-    }
-  });
-  window.addEventListener('pagehide', () => {
-    if (state.activeMockSession && state.activeMockSession.status === 'running') checkpointMockSession(true, true);
-  });
-
-  let nextMockCheckpointAt = Date.now() + 15000;
-  setInterval(() => {
-    const session = state.activeMockSession;
-    const clock = document.querySelector('[data-mock-clock]');
-    if (session && session.status === 'running' && clock) {
-      const remaining = Math.max(0, session.durationMinutes * 60 - SC.mockElapsedSeconds(session));
-      clock.textContent = remaining ? [Math.floor(remaining / 3600), Math.floor((remaining % 3600) / 60), remaining % 60]
-        .map((n) => String(n).padStart(2, '0')).join(':') : 'Tempo encerrado';
-    }
-    const now = Date.now();
-    if (session && session.status === 'running' && now >= nextMockCheckpointAt) {
-      session.elapsedSeconds = SC.mockElapsedSeconds(session, now);
-      session.runningSince = now;
-      SC.saveState({ skipTouch: true, skipStatus: true });
-      nextMockCheckpointAt = now + 15000;
-    }
-  }, 1000);
-
   // ---------- INICIALIZAÇÃO ----------
   SC.loadState().then(async (saved) => {
     if (saved) {
@@ -288,12 +217,10 @@
         }
       }
       SC.applyData(saved);
-      const wasRunning = saved.activeMockSession && saved.activeMockSession.status === 'running';
-      try { state.activeMockSession = SC.validateActiveMockSession(saved.activeMockSession); }
-      catch (err) { state.activeMockSession = null; state.sync.storageError = 'A sessão cronometrada salva estava inválida e foi pausada.'; }
       if (typeof saved.lastModifiedAt === 'number') state.lastModifiedAt = saved.lastModifiedAt;
       if (typeof saved.lastSyncedAt === 'number') state.lastSyncedAt = saved.lastSyncedAt;
-      if (oldVersion < 3 || wasRunning) SC.saveState({ skipTouch: true }).then(() => {
+      const hasRemovedData = 'goals' in saved || 'mockExams' in saved || 'activeMockSession' in saved;
+      if (oldVersion < 3 || hasRemovedData) SC.saveState({ skipTouch: true }).then(() => {
         if (migrationBackupFailed) {
           state.sync.storageError = 'Não foi possível arquivar a cópia anterior à migração.';
           SC.renderSyncStatus();
