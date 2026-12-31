@@ -43,6 +43,12 @@
     dailyAvailableMinutes: 120,
     dailyContentMinutes: 60,
     reviewMinutesPerItem: 3,
+    scheduler: 'sm2',        // 'sm2' (atual) | 'fsrs' (adapta-se ao seu histórico; ver js/fsrs.js)
+    fsrsRetention: 0.9,      // chance de lembrar desejada no dia da revisão (0,80–0,95)
+    fsrsPreset: 'base',      // 'base' (Study Cycle) | 'official' (FSRS-6) | 'custom' (ajustado ao histórico)
+    fsrsAuto: true,          // reajustar os parâmetros sozinho conforme novas revisões chegam
+    fsrsWeights: null,       // 21 pesos do preset 'custom'
+    fsrsMeta: null,          // { at, counted, loss0, loss1, test0, test1, observed, predicted } do último ajuste
   };
 
   // ---------- ESTADO ----------

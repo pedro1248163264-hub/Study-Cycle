@@ -117,6 +117,36 @@
         </div>
         <details class="settings-advanced"><summary>Avançado</summary><div class="settings-grid">${settingsFields(8, 9)}</div></details>
       </section>
+      <section class="card settings-section" data-fsrs-box>
+        <h3>Algoritmo de revisão</h3>
+        <div class="settings-grid">
+          <div class="field settings-wide">
+            <label for="f-scheduler">Como agendar as revisões</label>
+            ${SC.selectControl('scheduler', [['sm2', 'SM-2 adaptado — o de sempre'], ['fsrs', 'FSRS — aprende com o seu histórico']], state.settings.scheduler, 'aria-describedby="err-scheduler"')}
+            ${settingError('scheduler')}
+            ${settingHelp('O FSRS guarda, para cada exercício e questão, quão firme está a memória e quão difícil é para você, e marca a próxima revisão para quando a chance de lembrar chegar à retenção escolhida. Errou volta amanhã, como antes. Ao ligar, as revisões já feitas são reaproveitadas e os vencimentos recalculados. Com o FSRS ligado, o “ritmo” das listas deixa de valer (a retenção faz esse papel). Exercícios ligados a competências continuam na agenda por competência. Dá para voltar ao SM-2 quando quiser.', 'help-scheduler')}
+          </div>
+          <div class="field">
+            <label for="f-fsrsRetention">Chance de lembrar desejada</label>
+            ${SC.selectControl('fsrsRetention', [[0.8, '80% — mais espaçado'], [0.85, '85%'], [0.9, '90% — recomendado'], [0.93, '93%'], [0.95, '95% — mais frequente']], SC.fsrs.retentionOf(state.settings))}
+            ${settingHelp('Quanto maior, mais cedo cada revisão volta e mais revisões por dia. 90% é um bom ponto de partida.', 'help-fsrsRetention')}
+          </div>
+          <div class="field">
+            <label for="f-fsrsPreset">Parâmetros</label>
+            ${SC.selectControl('fsrsPreset', [['base', 'Base Study Cycle (para começar)'], ['official', 'FSRS-6 oficial (cartões de memória)']].concat(SC.fsrs.validWeights(state.settings.fsrsWeights) ? [['custom', 'Personalizado (ajustado a mim)']] : []), state.settings.fsrsPreset)}
+            ${settingHelp('Base: o FSRS-6 oficial com os primeiros intervalos alinhados ao app (errou 1 dia, com dificuldade 2, tranquilo 5). Oficial: padrão treinado em cartões do Anki. Personalizado: ajustado às suas revisões pelo botão abaixo.', 'help-fsrsPreset')}
+          </div>
+          <div class="field settings-wide">
+            <label for="f-fsrsAuto">Ajustar sozinho ao meu histórico</label>
+            ${SC.selectControl('fsrsAuto', [['on', 'Sim — reajusta ao abrir o app, a cada ~40 revisões novas'], ['off', 'Não — só quando eu pedir']], state.settings.fsrsAuto === false ? 'off' : 'on')}
+            ${settingHelp('O ajuste só é aceito se melhorar a previsão nas suas revisões mais recentes, que ficam de fora do treino. Com poucos dados os parâmetros quase não saem da base.', 'help-fsrsAuto')}
+          </div>
+        </div>
+        <p class="field-help" data-fsrs-status aria-live="polite"></p>
+        <div class="backup-actions">
+          <button type="button" class="btn-secondary-block" data-fsrs-optimize>Adaptar ao meu histórico agora</button>
+        </div>
+      </section>
       <section class="card settings-section backup-tools">
         <h3>Dados e backup</h3>
         <p class="field-help">O arquivo inclui os dados e imagens do app. PDFs privados continuam no Supabase.</p>
@@ -156,20 +186,72 @@
           if ((win > 0) !== (maxS > 0)) add(win > 0 ? 'maxSubjectsPerWindow' : 'windowHours', 'Para usar a regra de diversidade, preencha tanto a faixa de horas quanto o número máximo de matérias (ou deixe as duas em 0 para desativar).');
           else if (win > 0 && win <= streak) add('windowHours', 'A faixa de horas precisa ser maior que as horas seguidas por matéria para fazer diferença.');
           if (!SC.LIST_PACES[v.listPace]) add('listPace', 'Ritmo das listas inválido.');
+          if (v.scheduler !== 'sm2' && v.scheduler !== 'fsrs') add('scheduler', 'Algoritmo inválido.');
           SETTINGS_FIELDS.forEach(([name]) => showFieldError(name, errors.get(name) || ''));
           showFieldError('listPace', errors.get('listPace') || '');
+          showFieldError('scheduler', errors.get('scheduler') || '');
           return errors.size === 0;
         },
         onSave: (v) => commit(() => {
           const contentMinutesRaw = String(v.dailyContentMinutes == null ? '' : v.dailyContentMinutes).trim();
-          state.settings = {
+          const prev = state.settings;
+          const preset = v.fsrsPreset === 'custom' && !SC.fsrs.validWeights(prev.fsrsWeights) ? 'base' : (['base', 'official', 'custom'].includes(v.fsrsPreset) ? v.fsrsPreset : 'base');
+          // Mantém tudo o que a tela não edita (pesos e histórico de ajuste do FSRS, por exemplo).
+          state.settings = Object.assign({}, prev, {
             weeklyHours: int(v.weeklyHours), minHoursPerSubject: int(v.minHoursPerSubject), streakHours: int(v.streakHours, 1),
             windowHours: int(v.windowHours), maxSubjectsPerWindow: int(v.maxSubjectsPerWindow),
             listPace: v.listPace, dailyReviewMinutes: int(v.dailyReviewMinutes, 30),
             dailyAvailableMinutes: int(v.dailyAvailableMinutes, 120), dailyContentMinutes: contentMinutesRaw ? parseInt(contentMinutesRaw, 10) : 60,
             reviewMinutesPerItem: int(v.reviewMinutesPerItem, 3),
-          };
+            scheduler: v.scheduler === 'fsrs' ? 'fsrs' : 'sm2', fsrsRetention: SC.fsrs.retentionOf({ fsrsRetention: v.fsrsRetention }),
+            fsrsPreset: preset, fsrsAuto: v.fsrsAuto !== 'off',
+          });
+          // Ligou o FSRS ou mudou retenção/parâmetros: recalcula os vencimentos pelo histórico.
+          const now = state.settings, cfg = SC.fsrs.config(now);
+          const mexeu = cfg && (prev.scheduler !== 'fsrs' || SC.fsrs.retentionOf(prev) !== cfg.retention || prev.fsrsPreset !== now.fsrsPreset);
+          if (mexeu) {
+            const r = SC.fsrs.rescheduleAll(state, cfg, Date.now());
+            state.exerciseLists = r.lists; state.questionBank = r.questions;
+            setTimeout(() => SC.toast(r.changed ? `FSRS ligado: ${r.changed} ${r.changed === 1 ? 'item reagendado' : 'itens reagendados'} pelo seu histórico.` : 'FSRS ligado.'), 0);
+          }
         }),
+      });
+      // FSRS: painel de situação e botão "Adaptar ao meu histórico agora".
+      const fsrsStatus = root.querySelector('[data-fsrs-status]');
+      const fsrsBtn = root.querySelector('[data-fsrs-optimize]');
+      const pct = (x) => `${Math.round(x * 100)}%`;
+      const paintFsrs = (extra) => {
+        const sm = SC.fsrs.summary(state);
+        const parts = [`Revisões no seu histórico: ${sm.counted}${sm.counted < sm.needed ? ` (precisa de ${sm.needed} para personalizar)` : ''}.`];
+        if (sm.counted) parts.push(`Você acertou ${pct(sm.observed)}; com os parâmetros atuais o modelo previa ${pct(sm.predicted)}.`);
+        if (sm.meta && sm.meta.test0 != null) parts.push(`Último ajuste em ${SC.formatDate(sm.meta.at)}: erro de previsão nas revisões recentes ${sm.meta.test0} → ${sm.meta.test1}.`);
+        if (extra) parts.unshift(extra);
+        fsrsStatus.textContent = parts.join(' ');
+      };
+      paintFsrs();
+      fsrsBtn.addEventListener('click', async () => {
+        fsrsBtn.disabled = true;
+        let extra = '';
+        try {
+          const res = await SC.fsrs.optimize(state, { onProgress: (p) => { fsrsStatus.textContent = `Ajustando… ${Math.round(p * 100)}%`; } });
+          if (res.status === 'improved') {
+            const changed = SC.fsrs.applyResult(state, res);
+            SC.saveState();
+            SC.render({ screenOnly: true });
+            const sel = root.querySelector('#f-fsrsPreset');
+            if (sel && !Array.from(sel.options).some((o) => o.value === 'custom')) sel.add(new Option('Personalizado (ajustado a mim)', 'custom'));
+            if (sel) sel.value = 'custom';
+            extra = `Pronto: parâmetros ajustados a ${res.meta.counted} revisões${changed ? ` e ${changed} ${changed === 1 ? 'item reagendado' : 'itens reagendados'}` : ''}.`;
+          } else if (res.status === 'unchanged') {
+            extra = 'Os parâmetros atuais já preveem bem as suas revisões recentes; nada mudou.';
+          } else {
+            extra = `Ainda são poucas revisões (${res.counted} de ${res.needed}). Continue revisando; o FSRS já aprende por exercício desde a primeira.`;
+          }
+        } catch (err) {
+          extra = 'Não foi possível ajustar agora.';
+        }
+        fsrsBtn.disabled = false;
+        paintFsrs(extra);
       });
       const file = document.querySelector('[data-backup-restore]');
       const picker = document.getElementById('f-backup-file');
@@ -1093,7 +1175,7 @@
             });
             const next = SC.applyListSession(cur(), {
               keys, wrong: wrong.filter((k) => keySet.has(k)), hardKeys: effectiveHard,
-              globalPace: state.settings.listPace, now: attemptAt,
+              globalPace: state.settings.listPace, now: attemptAt, fsrs: SC.fsrs.config(state.settings),
             });
             if (m.key && cur().progress) {
               const remaining = {

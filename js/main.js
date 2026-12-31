@@ -136,7 +136,7 @@
         }, now);
         col.put('questionBank', SC.applyQuestionRedo(item, result, now, {
           attemptId: event.id, outcome, representation: event.representation, solutionShown,
-        }));
+        }, SC.fsrs.config(state.settings)));
       });
     },
 
@@ -232,6 +232,8 @@
     SC.applyTheme();
     render();
     ready = true;
+    // FSRS: se estiver ligado, ajusta os parâmetros ao histórico de vez em quando (sem travar a tela).
+    setTimeout(() => SC.fsrs.maybeAutoOptimize().catch(() => {}), 1500);
   }, () => { // IndexedDB indisponível: ainda abre com dados vazios
     SC.applyData({});
     SC.applyTheme();

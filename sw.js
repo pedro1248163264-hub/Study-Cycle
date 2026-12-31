@@ -24,6 +24,7 @@ const APP_FILES = [
   './js/store.js',
   './js/logic.js',
   './js/learning-model.js',
+  './js/fsrs.js',
   './js/ui.js',
   './js/sync.js',
   './js/ocr.js',

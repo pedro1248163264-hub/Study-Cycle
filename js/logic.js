@@ -208,22 +208,27 @@
   }
 
   // Aplica uma nota a um item de revisão (tópico OU questão) e agenda a próxima.
-  function review(item, quality, historyExtra, now) {
+  // `cfg` (opcional) vem de SC.fsrs.config(settings): com ele o intervalo é do FSRS;
+  // n/EF continuam sendo atualizados pelo SM-2 para dar para voltar a ele sem perder nada.
+  function review(item, quality, historyExtra, now, cfg) {
     const step = sm2Step(item.n || 0, item.EF || 2.5, item.intervalDays || 1, quality);
     now = Number.isFinite(now) ? now : Date.now();
+    const intervalDays = cfg && SC.fsrs
+      ? SC.fsrs.next(item, SC.fsrs.ratingFromQuality(quality), now, cfg).intervalDays
+      : step.intervalDays;
     return Object.assign({}, item, {
       n: step.n,
       EF: step.EF,
-      intervalDays: step.intervalDays,
+      intervalDays,
       lastReviewedAt: now,
-      nextReviewAt: addCalendarDays(now, step.intervalDays),
-      history: (item.history || []).concat([Object.assign({ at: now, quality, intervalDays: step.intervalDays }, historyExtra)]),
+      nextReviewAt: addCalendarDays(now, intervalDays),
+      history: (item.history || []).concat([Object.assign({ at: now, quality, intervalDays }, historyExtra)]),
     });
   }
 
   // Refazer questão: 'wrong' | 'hard' | 'easy'.
-  function applyQuestionRedo(q, result, now, attemptMeta) {
-    const next = review(q, REDO_QUALITY[result], Object.assign({ result }, attemptMeta || {}), now);
+  function applyQuestionRedo(q, result, now, attemptMeta, cfg) {
+    const next = review(q, REDO_QUALITY[result], Object.assign({ result }, attemptMeta || {}), now, cfg);
     // Uma competência vinculada permanece reativável pela sua própria agenda;
     // aposentar um único item esconderia as variantes do grupo.
     next.retired = q.skillId ? false : next.n >= GRADUATE_AFTER_N;
@@ -522,6 +527,7 @@
   function applyListSession(list, session) {
     const now = Number.isFinite(session.now) ? session.now : Date.now();
     const pace = paceOf(list, session.globalPace);
+    const fsrsCfg = session.fsrs || null; // SC.fsrs.config(settings); null = SM-2
     const items = Object.assign({}, listItems(list, session.globalPace));
     const wrong = session.wrong.slice();
     const wrongNums = new Set(wrong.filter((k) => !/[a-z]$/i.test(k)).map(keyNum));
@@ -551,7 +557,11 @@
       const step = sm2Step(it.n || 0, it.EF || 2.5, it.intervalDays || 1, isWrong ? 1 : (hard ? 3 : 5), pace.hardFirst, pace);
       if (!isWrong) right += 1;
       if (hard) hardCount += 1;
-      const days = isWrong ? step.intervalDays : spreadDays(step.intervalDays, load);
+      // FSRS (opcional): o intervalo vem do histórico do exercício; o espalhamento de carga continua valendo.
+      const baseDays = fsrsCfg && SC.fsrs
+        ? SC.fsrs.next(it, isWrong ? 1 : (hard ? 2 : 3), now, fsrsCfg).intervalDays
+        : step.intervalDays;
+      const days = isWrong ? baseDays : spreadDays(baseDays, load);
       load[days] = (load[days] || 0) + 1;
       items[k] = {
         n: step.n, EF: step.EF, intervalDays: days,

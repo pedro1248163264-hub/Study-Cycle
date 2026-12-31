@@ -31,6 +31,7 @@ js/icons.js         ícones SVG
 js/store.js         estado, IndexedDB, coleções (col.put/patch/remove), lista SYNCED
 js/logic.js         cálculo do ciclo e SM-2 (funções puras)
 js/learning-model.js eventos de tentativa e agenda piloto por competência
+js/fsrs.js          FSRS opcional: motor, parâmetros base, otimizador pessoal e reagendamento
 js/sync.js          sincronização Supabase (última alteração vence)
 js/ocr.js           redimensionar imagem + OCR (Tesseract, baixado sob demanda)
 js/math.js          gabarito com LaTeX/MathJax (KaTeX, baixado sob demanda)
@@ -74,6 +75,11 @@ Questões sem competência explícita e exercícios de lista sem vínculo mantê
 - Rodadas de fixação do mesmo dia **não** devem ser registradas (decisão de uso).
 - **OCR**: "Extrair texto da imagem" preenche o campo para você revisar (precisa de internet na 1ª vez).
 - Revisão de **tópicos** (escada de domínio) foi removida no v15; dados antigos (`topicReviews`) continuam guardados, só sem tela.
+
+### FSRS (opcional)
+Em **Configurações → Algoritmo de revisão** dá para trocar o SM-2 pelo FSRS-6 (padrão continua SM-2). Cada exercício e questão passa a ter estabilidade e dificuldade próprias, recalculadas do histórico (`history[]`), e a próxima revisão cai quando a chance de lembrar chega à retenção escolhida (80–95%, padrão 90%). Notas: errou → Again (volta amanhã, sempre), com dificuldade/ajuda → Hard, tranquilo → Good. Teto de 180 dias. Itens ligados a competências continuam na agenda por competência; com o FSRS ligado o “ritmo” das listas não vale.
+- **Parâmetros base**: o FSRS-6 oficial com 1ª revisão igual à do app (1 / 2 / 5 dias) e crescimento dos acertos calibrado para ficar perto do SM-2 antigo (5 → 12 → 26 → 54 → 104 → 180). O preset **oficial** (treinado em cartões do Anki) cresce bem mais rápido: 5 → 23 → 89.
+- **Adaptação a você**: o botão “Adaptar ao meu histórico agora” (e o ajuste automático ao abrir o app, a cada ~40 revisões novas) otimiza os 21 pesos com as suas revisões — inclusive as antigas, do SM-2. Precisa de 60 revisões com intervalo ≥ 1 dia; os parâmetros ficam ancorados na base e só mudam se a previsão melhorar nas ~20% revisões mais recentes, que ficam fora do treino. Ao mudar parâmetros, retenção ou ligar o FSRS, os vencimentos são recalculados pelo histórico. Os campos `n`/`EF` do SM-2 continuam sendo atualizados, então dá para voltar ao SM-2 sem perder nada.
 
 ### Atalho que poupa tempo (v23)
 - **Começar revisões** (Study Cycle, quando há algo vencido): abre a primeira revisão da fila de hoje e, ao concluir, já abre a seguinte, até acabar.

@@ -1,5 +1,21 @@
 # Changelog
 
+## FSRS opcional com adaptação ao histórico
+
+### Adicionado
+- **FSRS-6** como alternativa ao SM-2 em Configurações → Algoritmo de revisão (padrão segue SM-2). Vale para exercícios de lista e questões sem competência vinculada; o estado (estabilidade/dificuldade) é recalculado do `history[]` de cada item, sem novos campos nos itens. Motor conferido contra o py-fsrs 6.3.5 (455 passos, diferença ~1e-15).
+- **Parâmetros base** do Study Cycle: FSRS-6 oficial com estabilidade inicial 1/2/5/12 dias e crescimento (`w8`) reduzido de 1,87 para 0,9. Resultado: acertos tranquilos seguidos dão 5 → 12 → 26 → 54 → 104 → 180 dias, próximo do SM-2 anterior, em vez de 5 → 23 → 89 do oficial. Presets: base, oficial e personalizado.
+- **Adaptação pessoal**: otimizador dos 21 pesos (Adam, gradiente numérico, âncora na base) usando todo o histórico, inclusive o do SM-2. Mínimo de 60 revisões com intervalo ≥ 1 dia. Só aceita o resultado se melhorar a previsão nas ~20% revisões mais recentes (fora do treino). Roda pelo botão “Adaptar ao meu histórico agora” e, se ligado, sozinho ao abrir o app a cada ~40 revisões novas (no máximo 1x por dia).
+- Retenção desejada configurável (80/85/90/93/95%). Ao ligar o FSRS ou mudar retenção/parâmetros, os vencimentos são recalculados pelo histórico.
+- Novas configurações em `state.settings` (sincronizadas): `scheduler`, `fsrsRetention`, `fsrsPreset`, `fsrsAuto`, `fsrsWeights`, `fsrsMeta`.
+
+### Comportamento mantido
+- Errou continua voltando em 1 dia; teto de 180 dias; espalhamento de carga nas listas; `n`/`EF` do SM-2 seguem atualizados (dá para voltar ao SM-2). Com o FSRS desligado nada muda. O “ritmo” das listas não vale com o FSRS ligado.
+
+### Arquivos
+`js/fsrs.js` (novo), `js/logic.js`, `js/main.js`, `js/modals.js`, `js/store.js`, `index.html`, `sw.js`, `README.md`, `CHANGELOG.md`.
+
+---
 ## Remoção de Metas e Simulados
 
 - Removidas por completo as telas **Metas** e **Simulados**, junto com modais, ações, cronômetro de prova, ícones e estilos exclusivos. A navegação agora tem três telas: Study Cycle, Study Log e Revisão.
